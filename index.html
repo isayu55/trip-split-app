@@ -234,7 +234,39 @@
     .diff-easy { background: #22c55e; }
     .diff-normal { background: #f59e0b; }
     .diff-hard { background: #ef4444; }
+    /* ゲーム内サブタブ（キャララン / RPG） */
+    .sub-tab-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: #e2e8f0; padding: 4px; border-radius: 10px; margin-bottom: 12px; }
+    .sub-tab-btn { margin: 0; padding: 8px; border-radius: 8px; background: transparent; color: #475569; font-size: 0.85rem; }
+    .sub-tab-btn.active { background: #fff; color: #0066cc; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
 
+    /* RPG共通UI */
+    .rpg-status-bar { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; font-size: 0.82rem; font-weight: bold; margin-bottom: 10px; }
+    .rpg-menu-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 10px; }
+    .rpg-menu-btn { margin: 0; padding: 7px 2px; font-size: 0.75rem; background: #e2e8f0; color: #334155; border-radius: 8px; }
+    .rpg-menu-btn.active { background: #0066cc; color: #fff; }
+
+    /* 冒険ステージ */
+    .rpg-stage { position: relative; background: linear-gradient(180deg, #bae6fd 0%, #e0f2fe 65%, #86efac 65%, #4ade80 100%); border-radius: 10px; padding: 14px 10px; border: 2px solid #cbd5e1; margin-bottom: 10px; }
+    .rpg-stage-top { display: flex; justify-content: space-between; align-items: center; font-size: 0.8rem; font-weight: bold; color: #0f172a; margin-bottom: 10px; }
+    .rpg-battle-row { display: flex; justify-content: space-between; align-items: flex-end; min-height: 76px; padding: 0 8px; }
+    .rpg-party-side { display: flex; gap: 6px; align-items: flex-end; }
+    .rpg-char-sprite { width: 42px; height: 42px; object-fit: contain; transition: transform 0.1s; }
+    .rpg-enemy-side { text-align: center; min-width: 90px; }
+    .rpg-enemy-emoji { font-size: 2.6rem; line-height: 1; display: inline-block; cursor: pointer; user-select: none; }
+    .rpg-hp-wrap { width: 100%; height: 8px; background: #e2e8f0; border-radius: 6px; overflow: hidden; margin-top: 4px; border: 1px solid #94a3b8; }
+    .rpg-hp-bar { height: 100%; background: #ef4444; transition: width 0.15s; }
+    .rpg-log { font-size: 0.78rem; color: #475569; background: #f8fafc; border-radius: 6px; padding: 6px 8px; border: 1px solid #e2e8f0; margin-top: 8px; min-height: 28px; }
+
+    /* リスト・お部屋・図鑑 */
+    .rpg-item-card { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 10px; border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: 8px; background: #fff; font-size: 0.84rem; }
+    .rpg-item-card small { color: #64748b; display: block; font-size: 0.74rem; }
+    .rpg-mini-btn { width: auto; padding: 6px 10px; margin: 0; font-size: 0.76rem; flex-shrink: 0; }
+    .rpg-room-view { background: linear-gradient(180deg, #fef3c7 0%, #fde68a 60%, #d97706 60%, #b45309 100%); border-radius: 10px; padding: 12px; min-height: 110px; border: 2px solid #f59e0b; margin-bottom: 10px; display: flex; flex-direction: column; justify-content: space-between; }
+    .rpg-room-items { display: flex; flex-wrap: wrap; gap: 8px; font-size: 1.5rem; align-items: center; }
+    .rpg-room-chars { display: flex; gap: 10px; align-items: flex-end; margin-top: 8px; }
+    .rpg-dex-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+    .rpg-dex-tile { text-align: center; padding: 8px 4px; border-radius: 8px; border: 1px solid #e2e8f0; background: #f8fafc; font-size: 0.74rem; }
+    .rpg-dex-tile.locked { opacity: 0.45; filter: grayscale(1); }
   </style>
 </head>
 <body>
@@ -426,7 +458,13 @@
 
     <!-- ==================== ゲームタブ ==================== -->
     <div id="tabGame" style="display:none;">
-      <div class="card">
+      <div class="sub-tab-bar">
+        <button type="button" class="sub-tab-btn active" id="subTabRunBtn" onclick="switchGameMode('run')">🏃 キャララン</button>
+        <button type="button" class="sub-tab-btn" id="subTabRpgBtn" onclick="switchGameMode('rpg')">⚔️ 放置RPG</button>
+      </div>
+
+      <!-- キャララン画面 -->
+      <div id="gameModeRun" class="card">
         <h2>
           <span>🎮 キャララン！</span>
           <button type="button" class="btn-sub" style="background:#0066cc;" onclick="startMiniGame()">▶ スタート</button>
@@ -442,11 +480,27 @@
         <p style="font-size:0.8rem; color:#64748b; margin:8px 0 0; text-align:center;">
           画面タップ（PCはスペースキー）でジャンプ！2段ジャンプもできます。
         </p>
-
         <div id="gameCharGrid" class="game-char-grid"></div>
         <div id="gameRankingBox" class="game-ranking-box"></div>
       </div>
+
+      <!-- 放置RPG画面 -->
+      <div id="gameModeRpg" class="card" style="display:none;">
+        <h2>
+          <span>⚔️ ふたりの冒険カフェRPG</span>
+          <button type="button" class="btn-sub" style="background:#10b981;" onclick="claimRpgIdleReward()">🎁 放置報酬</button>
+        </h2>
+        <div id="rpgStatusBar" class="rpg-status-bar"></div>
+        <div class="rpg-menu-bar">
+          <button type="button" class="rpg-menu-btn active" id="rpgNavBattle" onclick="switchRpgView('battle')">⚔️ 冒険</button>
+          <button type="button" class="rpg-menu-btn" id="rpgNavCafe" onclick="switchRpgView('cafe')">🍳 カフェ</button>
+          <button type="button" class="rpg-menu-btn" id="rpgNavRoom" onclick="switchRpgView('room')">🏠 お部屋</button>
+          <button type="button" class="rpg-menu-btn" id="rpgNavDex" onclick="switchRpgView('dex')">📖 図鑑</button>
+        </div>
+        <div id="rpgContentArea"></div>
+      </div>
     </div>
+
 
 
     <!-- 右下固定 Gemini AIチャットボタン -->
@@ -590,7 +644,7 @@
     }
     initCalendarSwipe();
     initMiniGame();
-
+    initRpgGame();
   };
 
   function formatDateYmd(d) {
@@ -668,9 +722,11 @@
     if (tab === 'calendar') renderCalendar();
     if (tab === 'photos') renderPhotoGallery();
     if (tab === 'game') {
-      drawMiniGameFrame();
+      if (currentGameMode === 'run') drawMiniGameFrame();
+      else startRpgLoop();
     } else {
       stopMiniGameLoop();
+      stopRpgLoop();
     }
   }
 
@@ -2095,7 +2151,431 @@
       ${rowsHtml}
     `;
   }
+  // ===== ゲームモード切り替え（キャララン / RPG） =====
+  let currentGameMode = 'run';
 
+  function switchGameMode(mode) {
+    currentGameMode = mode;
+    document.getElementById('gameModeRun').style.display = mode === 'run' ? 'block' : 'none';
+    document.getElementById('gameModeRpg').style.display = mode === 'rpg' ? 'block' : 'none';
+    document.getElementById('subTabRunBtn').classList.toggle('active', mode === 'run');
+    document.getElementById('subTabRpgBtn').classList.toggle('active', mode === 'rpg');
+
+    if (mode === 'run') {
+      stopRpgLoop();
+      drawMiniGameFrame();
+    } else {
+      stopMiniGameLoop();
+      startRpgLoop();
+      renderRpg();
+    }
+  }
+
+  // ===== 放置＆カフェ＆お部屋＆図鑑RPG =====
+  const RPG_AREAS = [
+    { name: 'はじまりの草原', enemy: 'スライム', emoji: '🟢', boss: 'キングスライム', bossEmoji: '👑', hp: 40, reward: 18, dropIng: 'berry', dropRelic: 'leaf' },
+    { name: 'さざなみ海岸', enemy: 'カニ丸', emoji: '🦀', boss: '大王イカ', bossEmoji: '🦑', hp: 110, reward: 45, dropIng: 'fish', dropRelic: 'shell' },
+    { name: 'ほくほく火山', enemy: '火の玉', emoji: '🔥', boss: 'マグマ竜', bossEmoji: '🐉', hp: 280, reward: 110, dropIng: 'meat', dropRelic: 'ruby' },
+    { name: '星空の天空城', enemy: '星ゴーレム', emoji: '🌟', boss: '天空神', bossEmoji: '🌌', hp: 650, reward: 260, dropIng: 'starfruit', dropRelic: 'crown' }
+  ];
+
+  const RPG_INGREDIENTS = {
+    berry: { name: '森のベリー', icon: '🍓' },
+    fish: { name: '新鮮な魚', icon: '🐟' },
+    meat: { name: '霜降り肉', icon: '🍖' },
+    starfruit: { name: '星の実', icon: '✨' }
+  };
+
+  const RPG_RECIPES = [
+    { id: 'pancake', name: 'ベリーパンケーキ', icon: '🥞', req: { berry: 3 }, sellCoin: 120, atkBonus: 3 },
+    { id: 'sushi', name: '特上お寿司', icon: '🍣', req: { fish: 3 }, sellCoin: 320, atkBonus: 8 },
+    { id: 'steak', name: 'ドラゴンステーキ', icon: '🥩', req: { meat: 3 }, sellCoin: 800, atkBonus: 20 },
+    { id: 'parfait', name: '星空パフェ', icon: '🍨', req: { berry: 2, starfruit: 2 }, sellCoin: 1800, atkBonus: 45 }
+  ];
+
+  const RPG_FURNITURE = [
+    { id: 'table', name: 'カフェテーブル', icon: '🪑', cost: 150, desc: '放置コイン +20%', coinMult: 0.2, atkMult: 0 },
+    { id: 'plant', name: '観葉植物', icon: '🪴', cost: 400, desc: '攻撃力 +15%', coinMult: 0, atkMult: 0.15 },
+    { id: 'lamp', name: 'おしゃれランプ', icon: '🛋️', cost: 950, desc: '放置コイン +35%', coinMult: 0.35, atkMult: 0 },
+    { id: 'coffee', name: 'エスプレッソマシン', icon: '☕', cost: 2200, desc: '攻撃力 +30% / コイン +25%', coinMult: 0.25, atkMult: 0.3 }
+  ];
+
+  const RPG_RELICS = {
+    leaf: { name: '四つ葉のしおり', icon: '🍀' },
+    shell: { name: '虹色の貝がら', icon: '🐚' },
+    ruby: { name: '火山のルビー', icon: '💎' },
+    crown: { name: '星空の王冠', icon: '👑' }
+  };
+
+  const RPG_SKILLS = [
+    { id: 'none', name: 'なし', desc: 'スキル未装備', mult: 1.0, crit: 0.05 },
+    { id: 'power', name: '剛腕の一撃', desc: '攻撃力1.3倍', mult: 1.3, crit: 0.05 },
+    { id: 'crit', name: '会心の心得', desc: '会心率35%（2倍ダメージ）', mult: 1.05, crit: 0.35 },
+    { id: 'god', name: '星々の加護', desc: '攻撃力1.6倍＆会心25%', mult: 1.6, crit: 0.25 }
+  ];
+
+  const RPG_CHARS = [
+    { id: 'char1', name: 'キャラ1', img: 'images/char1.jpg', emoji: '🐣', unlockCost: 0, baseAtk: 8 },
+    { id: 'char2', name: 'キャラ2', img: 'images/char2.jpg', emoji: '🐱', unlockCost: 250, baseAtk: 16 },
+    { id: 'char3', name: 'キャラ3', img: 'images/char3.jpg', emoji: '🐉', unlockCost: 900, baseAtk: 35 }
+  ];
+
+  let rpgState = null;
+  let rpgView = 'battle';
+  let rpgTimerId = null;
+  let rpgEnemyHp = 40;
+  let rpgEnemyMaxHp = 40;
+  let rpgIsBoss = false;
+  let rpgLogMsg = '冒険スタート！敵をタップすると追加攻撃できます。';
+
+  function getRpgSaveKey() {
+    return 'rpg_save_v1_' + (currentUser || 'guest');
+  }
+
+  function createDefaultRpgState() {
+    return {
+      coins: 50,
+      areaIdx: 0,
+      maxAreaIdx: 0,
+      partyLevel: 1,
+      foodAtkBonus: 0,
+      unlockedChars: ['char1'],
+      ingredients: { berry: 0, fish: 0, meat: 0, starfruit: 0 },
+      furniture: [],
+      relics: [],
+      cookedRecipes: [],
+      unlockedSkills: ['none', 'power'],
+      equippedSkill: 'none',
+      lastTick: Date.now()
+    };
+  }
+
+  function initRpgGame() {
+    try {
+      const raw = localStorage.getItem(getRpgSaveKey());
+      rpgState = raw ? Object.assign(createDefaultRpgState(), JSON.parse(raw)) : createDefaultRpgState();
+    } catch (e) {
+      rpgState = createDefaultRpgState();
+    }
+    spawnRpgEnemy(false);
+    renderRpg();
+  }
+
+  function saveRpgState() {
+    if (!rpgState) return;
+    rpgState.lastTick = Date.now();
+    try { localStorage.setItem(getRpgSaveKey(), JSON.stringify(rpgState)); } catch (e) {}
+  }
+
+  function getRpgTotalStats() {
+    const charBase = rpgState.unlockedChars.reduce((sum, cid) => {
+      const c = RPG_CHARS.find(x => x.id === cid);
+      return sum + (c ? c.baseAtk : 0);
+    }, 0);
+    const levelAtk = (rpgState.partyLevel - 1) * 6;
+    const dexCount = rpgState.relics.length + rpgState.cookedRecipes.length + rpgState.furniture.length;
+    const dexMult = 1 + dexCount * 0.08; // 図鑑1つごとに+8%
+
+    let furnAtkMult = 1, furnCoinMult = 1;
+    rpgState.furniture.forEach(fid => {
+      const f = RPG_FURNITURE.find(x => x.id === fid);
+      if (f) { furnAtkMult += f.atkMult; furnCoinMult += f.coinMult; }
+    });
+
+    const sk = RPG_SKILLS.find(s => s.id === rpgState.equippedSkill) || RPG_SKILLS[0];
+    const totalAtk = Math.round((charBase + levelAtk + rpgState.foodAtkBonus) * dexMult * furnAtkMult * sk.mult);
+    return { totalAtk, furnCoinMult, dexCount, critRate: sk.crit };
+  }
+
+  function spawnRpgEnemy(isBoss) {
+    const area = RPG_AREAS[rpgState.areaIdx] || RPG_AREAS[0];
+    rpgIsBoss = isBoss;
+    rpgEnemyMaxHp = isBoss ? area.hp * 4 : area.hp;
+    rpgEnemyHp = rpgEnemyMaxHp;
+  }
+
+  function startRpgLoop() {
+    stopRpgLoop();
+    rpgTimerId = setInterval(() => {
+      if (activeTab !== 'game' || currentGameMode !== 'rpg') return;
+      attackRpgEnemy(false);
+    }, 1000);
+  }
+
+  function stopRpgLoop() {
+    if (rpgTimerId) {
+      clearInterval(rpgTimerId);
+      rpgTimerId = null;
+    }
+  }
+
+  function attackRpgEnemy(isManualTap) {
+    if (!rpgState) return;
+    const { totalAtk, furnCoinMult, critRate } = getRpgTotalStats();
+    const isCrit = Math.random() < critRate;
+    const dmg = Math.round((isManualTap ? totalAtk * 0.7 : totalAtk) * (isCrit ? 2 : 1));
+    rpgEnemyHp = Math.max(0, rpgEnemyHp - dmg);
+
+    if (rpgEnemyHp <= 0) {
+      const area = RPG_AREAS[rpgState.areaIdx];
+      const gainCoin = Math.round(area.reward * (rpgIsBoss ? 4 : 1) * furnCoinMult);
+      rpgState.coins += gainCoin;
+
+      // 食材ドロップ
+      const ingKey = area.dropIng;
+      const ingQty = rpgIsBoss ? 3 : 1;
+      rpgState.ingredients[ingKey] = (rpgState.ingredients[ingKey] || 0) + ingQty;
+
+      let extraLog = '';
+      // レアお宝（図鑑）ドロップ
+      if ((rpgIsBoss || Math.random() < 0.18) && !rpgState.relics.includes(area.dropRelic)) {
+        rpgState.relics.push(area.dropRelic);
+        extraLog += ` 📖お宝「${RPG_RELICS[area.dropRelic].name}」発見！`;
+      }
+      // ボス撃破で新エリア＆スキル解放
+      if (rpgIsBoss) {
+        if (rpgState.areaIdx + 1 < RPG_AREAS.length && rpgState.maxAreaIdx < rpgState.areaIdx + 1) {
+          rpgState.maxAreaIdx = rpgState.areaIdx + 1;
+          extraLog += ` 🗺新エリア解放！`;
+        }
+        if (rpgState.areaIdx >= 1 && !rpgState.unlockedSkills.includes('crit')) {
+          rpgState.unlockedSkills.push('crit');
+          extraLog += ` ✨スキル「会心の心得」習得！`;
+        }
+        if (rpgState.areaIdx >= 2 && !rpgState.unlockedSkills.includes('god')) {
+          rpgState.unlockedSkills.push('god');
+          extraLog += ` ✨スキル「星々の加護」習得！`;
+        }
+      }
+
+      rpgLogMsg = `${rpgIsBoss ? area.boss : area.enemy}を撃破！ +${gainCoin}G / ${RPG_INGREDIENTS[ingKey].icon}×${ingQty}${extraLog}`;
+      spawnRpgEnemy(false);
+      saveRpgState();
+    } else if (isCrit) {
+      rpgLogMsg = `💥 会心の一撃！ ${dmg} ダメージ！`;
+    }
+    renderRpg();
+  }
+
+  function claimRpgIdleReward() {
+    if (!rpgState) return;
+    const elapsedSec = Math.floor((Date.now() - (rpgState.lastTick || Date.now())) / 1000);
+    if (elapsedSec < 10) {
+      alert('放置報酬は10秒以上経過すると受け取れます！');
+      return;
+    }
+    const cappedSec = Math.min(elapsedSec, 43200); // 最大12時間分
+    const area = RPG_AREAS[rpgState.areaIdx];
+    const { furnCoinMult } = getRpgTotalStats();
+    const coins = Math.max(10, Math.round((cappedSec / 8) * area.reward * 0.5 * furnCoinMult));
+    const ingQty = Math.max(1, Math.floor(cappedSec / 90));
+    rpgState.coins += coins;
+    rpgState.ingredients[area.dropIng] = (rpgState.ingredients[area.dropIng] || 0) + ingQty;
+    saveRpgState();
+    alert(`🎁 放置報酬（${Math.floor(cappedSec / 60)}分${cappedSec % 60}秒分）\n・+${coins.toLocaleString()} コイン\n・${RPG_INGREDIENTS[area.dropIng].icon} ${RPG_INGREDIENTS[area.dropIng].name} ×${ingQty}`);
+    renderRpg();
+  }
+
+  function levelUpRpgParty() {
+    const cost = rpgState.partyLevel * 45;
+    if (rpgState.coins < cost) return;
+    rpgState.coins -= cost;
+    rpgState.partyLevel++;
+    rpgLogMsg = `⬆️ パーティが Lv.${rpgState.partyLevel} にアップ！`;
+    saveRpgState();
+    renderRpg();
+  }
+
+  function unlockRpgChar(cid) {
+    const ch = RPG_CHARS.find(c => c.id === cid);
+    if (!ch || rpgState.unlockedChars.includes(cid) || rpgState.coins < ch.unlockCost) return;
+    rpgState.coins -= ch.unlockCost;
+    rpgState.unlockedChars.push(cid);
+    rpgLogMsg = `🎉 ${ch.name} が仲間に加わった！`;
+    saveRpgState();
+    renderRpg();
+  }
+
+  function changeRpgArea(idx) {
+    if (idx < 0 || idx > rpgState.maxAreaIdx) return;
+    rpgState.areaIdx = idx;
+    spawnRpgEnemy(false);
+    saveRpgState();
+    renderRpg();
+  }
+
+  function cookRpgRecipe(recipeId, mode) {
+    const r = RPG_RECIPES.find(x => x.id === recipeId);
+    if (!r) return;
+    for (const [k, qty] of Object.entries(r.req)) {
+      if ((rpgState.ingredients[k] || 0) < qty) return;
+    }
+    for (const [k, qty] of Object.entries(r.req)) {
+      rpgState.ingredients[k] -= qty;
+    }
+    if (!rpgState.cookedRecipes.includes(r.id)) rpgState.cookedRecipes.push(r.id);
+
+    if (mode === 'sell') {
+      const { furnCoinMult } = getRpgTotalStats();
+      const gain = Math.round(r.sellCoin * furnCoinMult);
+      rpgState.coins += gain;
+      rpgLogMsg = `🍳 ${r.name}をお店で提供！ +${gain}G`;
+    } else {
+      rpgState.foodAtkBonus += r.atkBonus;
+      rpgLogMsg = `😋 ${r.name}を食べた！ 攻撃力 +${r.atkBonus}`;
+    }
+    saveRpgState();
+    renderRpg();
+  }
+
+  function buyRpgFurniture(fid) {
+    const f = RPG_FURNITURE.find(x => x.id === fid);
+    if (!f || rpgState.furniture.includes(fid) || rpgState.coins < f.cost) return;
+    rpgState.coins -= f.cost;
+    rpgState.furniture.push(fid);
+    rpgLogMsg = `🏠 お部屋に「${f.name}」を置いた！`;
+    saveRpgState();
+    renderRpg();
+  }
+
+  function equipRpgSkill(sid) {
+    if (!rpgState.unlockedSkills.includes(sid)) return;
+    rpgState.equippedSkill = sid;
+    saveRpgState();
+    renderRpg();
+  }
+
+  function switchRpgView(view) {
+    rpgView = view;
+    ['battle', 'cafe', 'room', 'dex'].forEach(v => {
+      const btn = document.getElementById('rpgNav' + v.charAt(0).toUpperCase() + v.slice(1));
+      if (btn) btn.classList.toggle('active', v === view);
+    });
+    renderRpg();
+  }
+
+  function renderRpg() {
+    if (!rpgState) return;
+    const { totalAtk, dexCount } = getRpgTotalStats();
+    const statusBar = document.getElementById('rpgStatusBar');
+    if (statusBar) {
+      statusBar.innerHTML = `
+        <span>💰 ${rpgState.coins.toLocaleString()}G</span>
+        <span>⚔️ 攻撃 ${totalAtk}</span>
+        <span>⭐ Lv.${rpgState.partyLevel}</span>
+        <span>📖 図鑑 ${dexCount}/12</span>
+      `;
+    }
+
+    const areaEl = document.getElementById('rpgContentArea');
+    if (!areaEl) return;
+
+    if (rpgView === 'battle') {
+      const area = RPG_AREAS[rpgState.areaIdx];
+      const hpPct = Math.round((rpgEnemyHp / rpgEnemyMaxHp) * 100);
+      const lvCost = rpgState.partyLevel * 45;
+      const partySprites = rpgState.unlockedChars.map(cid => {
+        const c = RPG_CHARS.find(x => x.id === cid);
+        return `<img class="rpg-char-sprite" src="${c.img}" alt="${c.name}" onerror="this.outerHTML='<span style=font-size:1.8rem>${c.emoji}</span>'">`;
+      }).join('');
+
+      const areaBtns = RPG_AREAS.map((a, idx) =>
+        `<button type="button" class="rpg-mini-btn" style="background:${idx === rpgState.areaIdx ? '#0066cc' : (idx <= rpgState.maxAreaIdx ? '#64748b' : '#cbd5e1')};" ${idx > rpgState.maxAreaIdx ? 'disabled' : ''} onclick="changeRpgArea(${idx})">${idx + 1}.${a.name.slice(0, 4)}</button>`
+      ).join('');
+
+      const recruitHtml = RPG_CHARS.filter(c => !rpgState.unlockedChars.includes(c.id)).map(c => `
+        <div class="rpg-item-card">
+          <div><strong>${c.emoji} ${c.name} を仲間にする</strong><small>基礎攻撃 +${c.baseAtk}</small></div>
+          <button type="button" class="rpg-mini-btn btn-green" ${rpgState.coins < c.unlockCost ? 'disabled' : ''} onclick="unlockRpgChar('${c.id}')">${c.unlockCost}G</button>
+        </div>
+      `).join('');
+
+      areaEl.innerHTML = `
+        <div class="rpg-stage">
+          <div class="rpg-stage-top">
+            <span>🗺 ${area.name}</span>
+            <button type="button" class="rpg-mini-btn" style="background:#ef4444;" onclick="spawnRpgEnemy(true); renderRpg();">😈 ボスに挑戦</button>
+          </div>
+          <div class="rpg-battle-row">
+            <div class="rpg-party-side">${partySprites}</div>
+            <div class="rpg-enemy-side">
+              <div class="rpg-enemy-emoji" onclick="attackRpgEnemy(true)">${rpgIsBoss ? area.bossEmoji : area.emoji}</div>
+              <div style="font-size:0.74rem; font-weight:bold;">${rpgIsBoss ? area.boss : area.enemy}</div>
+              <div class="rpg-hp-wrap"><div class="rpg-hp-bar" style="width:${hpPct}%;"></div></div>
+            </div>
+          </div>
+          <div class="rpg-log">${escapeHtml(rpgLogMsg)}</div>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">${areaBtns}</div>
+        <div class="rpg-item-card">
+          <div><strong>⬆️ パーティ強化 (Lv.${rpgState.partyLevel} → ${rpgState.partyLevel + 1})</strong><small>基礎攻撃 +6</small></div>
+          <button type="button" class="rpg-mini-btn" ${rpgState.coins < lvCost ? 'disabled' : ''} onclick="levelUpRpgParty()">${lvCost}G</button>
+        </div>
+        ${recruitHtml}
+      `;
+    } else if (rpgView === 'cafe') {
+      const ingSummary = Object.entries(RPG_INGREDIENTS)
+        .map(([k, v]) => `${v.icon}${rpgState.ingredients[k] || 0}`).join(' ');
+      const recipesHtml = RPG_RECIPES.map(r => {
+        const reqText = Object.entries(r.req).map(([k, q]) => `${RPG_INGREDIENTS[k].icon}×${q}`).join(' ');
+        const canCook = Object.entries(r.req).every(([k, q]) => (rpgState.ingredients[k] || 0) >= q);
+        return `
+          <div class="rpg-item-card">
+            <div><strong>${r.icon} ${r.name}</strong><small>必要: ${reqText} ／ 売値 ${r.sellCoin}G・食べると攻撃+${r.atkBonus}</small></div>
+            <div style="display:flex; gap:4px;">
+              <button type="button" class="rpg-mini-btn btn-green" ${!canCook ? 'disabled' : ''} onclick="cookRpgRecipe('${r.id}','sell')">売る</button>
+              <button type="button" class="rpg-mini-btn" ${!canCook ? 'disabled' : ''} onclick="cookRpgRecipe('${r.id}','eat')">食べる</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+      areaEl.innerHTML = `
+        <div class="rpg-log" style="margin-top:0; margin-bottom:10px;">🧺 所持食材: ${ingSummary}</div>
+        ${recipesHtml}
+      `;
+    } else if (rpgView === 'room') {
+      const placedIcons = rpgState.furniture.length
+        ? rpgState.furniture.map(fid => RPG_FURNITURE.find(f => f.id === fid)?.icon || '').join(' ')
+        : '<span style="font-size:0.8rem; color:#78350f;">まだ家具がありません</span>';
+      const roomChars = rpgState.unlockedChars.map(cid => {
+        const c = RPG_CHARS.find(x => x.id === cid);
+        return `<img class="rpg-char-sprite" src="${c.img}" alt="${c.name}" onerror="this.outerHTML='<span style=font-size:1.8rem>${c.emoji}</span>'">`;
+      }).join('');
+      const shopHtml = RPG_FURNITURE.map(f => {
+        const owned = rpgState.furniture.includes(f.id);
+        return `
+          <div class="rpg-item-card">
+            <div><strong>${f.icon} ${f.name}</strong><small>${f.desc}</small></div>
+            <button type="button" class="rpg-mini-btn ${owned ? 'btn-cancel' : 'btn-green'}" ${owned || rpgState.coins < f.cost ? 'disabled' : ''} onclick="buyRpgFurniture('${f.id}')">${owned ? '設置済' : f.cost + 'G'}</button>
+          </div>
+        `;
+      }).join('');
+      areaEl.innerHTML = `
+        <div class="rpg-room-view">
+          <div class="rpg-room-items">${placedIcons}</div>
+          <div class="rpg-room-chars">${roomChars}</div>
+        </div>
+        ${shopHtml}
+      `;
+    } else if (rpgView === 'dex') {
+      const relicTiles = Object.entries(RPG_RELICS).map(([k, v]) => {
+        const has = rpgState.relics.includes(k);
+        return `<div class="rpg-dex-tile ${has ? '' : 'locked'}"><div style="font-size:1.4rem;">${v.icon}</div>${has ? v.name : '？？？'}</div>`;
+      }).join('');
+      const skillHtml = RPG_SKILLS.filter(s => rpgState.unlockedSkills.includes(s.id)).map(s => `
+        <div class="rpg-item-card">
+          <div><strong>✨ ${s.name}</strong><small>${s.desc}</small></div>
+          <button type="button" class="rpg-mini-btn" style="background:${rpgState.equippedSkill === s.id ? '#28a745' : '#0066cc'};" onclick="equipRpgSkill('${s.id}')">${rpgState.equippedSkill === s.id ? '装備中' : '装備'}</button>
+        </div>
+      `).join('');
+      areaEl.innerHTML = `
+        <p style="font-size:0.8rem; color:#475569; margin:0 0 8px;">📖 お宝・料理・家具を集めるほど全体の攻撃力が+8%ずつ上昇します！</p>
+        <div class="rpg-dex-grid">${relicTiles}</div>
+        <strong style="font-size:0.85rem; display:block; margin-bottom:6px;">✨ スキル装備</strong>
+        ${skillHtml}
+      `;
+    }
+  }
 </script>
 </body>
 </html>
