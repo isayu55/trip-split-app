@@ -487,8 +487,11 @@
       <!-- 放置RPG画面 -->
       <div id="gameModeRpg" class="card" style="display:none;">
         <h2>
-          <span>⚔️ ふたりの冒険カフェRPG</span>
-          <button type="button" class="btn-sub" style="background:#10b981;" onclick="claimRpgIdleReward()">🎁 放置報酬</button>
+          <span>⚔️ ふたりの冒険</span>
+          <div style="display:flex; gap:6px;">
+            <button type="button" class="btn-sub" id="rpgCloudSaveBtn" style="background:#0ea5e9;" onclick="syncRpgToCloud(true)">☁️ 保存</button>
+            <button type="button" class="btn-sub" style="background:#10b981;" onclick="claimRpgIdleReward()">🎁 放置報酬</button>
+          </div>
         </h2>
         <div id="rpgStatusBar" class="rpg-status-bar"></div>
         <div class="rpg-menu-bar">
@@ -748,6 +751,17 @@
       allEvents = Array.isArray(data.events) ? data.events : [];
       allPhotos = Array.isArray(data.photos) ? data.photos : [];
       allGameScores = Array.isArray(data.gameScores) ? data.gameScores : [];
+      if (data.rpgSaves && currentUser && data.rpgSaves[currentUser]) {
+        try {
+          const cloudState = Object.assign(createDefaultRpgState(), JSON.parse(data.rpgSaves[currentUser]));
+          if (!rpgState || (cloudState.lastTick || 0) > (rpgState.lastTick || 0)) {
+            rpgState = cloudState;
+            localStorage.setItem(getRpgSaveKey(), JSON.stringify(rpgState));
+            spawnRpgEnemy(false);
+            renderRpg();
+          }
+        } catch (err) {}
+      }
       registeredUsers = Array.isArray(data.users) ? data.users : [];
       if (currentUser && !registeredUsers.includes(currentUser)) registeredUsers.push(currentUser);
       tripMembersMap = data.trips || {};
@@ -2261,10 +2275,42 @@
     renderRpg();
   }
 
-  function saveRpgState() {
+  let lastRpgCloudSync = 0;
+
+  function saveRpgState(forceCloud = false) {
     if (!rpgState) return;
     rpgState.lastTick = Date.now();
     try { localStorage.setItem(getRpgSaveKey(), JSON.stringify(rpgState)); } catch (e) {}
+
+    // 15秒以上経過、または強制フラグ時にスプレッドシートへ自動同期
+    if (forceCloud || Date.now() - lastRpgCloudSync > 15000) {
+      syncRpgToCloud(false);
+    }
+  }
+
+  async function syncRpgToCloud(showAlert = false) {
+    if (!rpgState || !currentUser || !appPass) return;
+    lastRpgCloudSync = Date.now();
+    const btn = document.getElementById('rpgCloudSaveBtn');
+    if (showAlert && btn) { btn.disabled = true; btn.innerText = '保存中...'; }
+
+    try {
+      await fetch(GAS_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({
+          pass: appPass,
+          action: 'saveRpgState',
+          player: currentUser,
+          saveJson: JSON.stringify(rpgState)
+        })
+      });
+      if (showAlert) alert('スプレッドシートにセーブしました！');
+    } catch (err) {
+      if (showAlert) alert('クラウド保存に失敗しました');
+    } finally {
+      if (showAlert && btn) { btn.disabled = false; btn.innerText = '☁️ 保存'; }
+    }
   }
 
   function getRpgTotalStats() {
@@ -2371,7 +2417,7 @@
     const ingQty = Math.max(1, Math.floor(cappedSec / 90));
     rpgState.coins += coins;
     rpgState.ingredients[area.dropIng] = (rpgState.ingredients[area.dropIng] || 0) + ingQty;
-    saveRpgState();
+    saveRpgState(true);
     alert(`🎁 放置報酬（${Math.floor(cappedSec / 60)}分${cappedSec % 60}秒分）\n・+${coins.toLocaleString()} コイン\n・${RPG_INGREDIENTS[area.dropIng].icon} ${RPG_INGREDIENTS[area.dropIng].name} ×${ingQty}`);
     renderRpg();
   }
@@ -2382,7 +2428,7 @@
     rpgState.coins -= cost;
     rpgState.partyLevel++;
     rpgLogMsg = `⬆️ パーティが Lv.${rpgState.partyLevel} にアップ！`;
-    saveRpgState();
+    saveRpgState(true);
     renderRpg();
   }
 
@@ -2392,7 +2438,7 @@
     rpgState.coins -= ch.unlockCost;
     rpgState.unlockedChars.push(cid);
     rpgLogMsg = `🎉 ${ch.name} が仲間に加わった！`;
-    saveRpgState();
+    saveRpgState(true);
     renderRpg();
   }
 
@@ -2400,7 +2446,7 @@
     if (idx < 0 || idx > rpgState.maxAreaIdx) return;
     rpgState.areaIdx = idx;
     spawnRpgEnemy(false);
-    saveRpgState();
+    saveRpgState(true);
     renderRpg();
   }
 
@@ -2424,7 +2470,7 @@
       rpgState.foodAtkBonus += r.atkBonus;
       rpgLogMsg = `😋 ${r.name}を食べた！ 攻撃力 +${r.atkBonus}`;
     }
-    saveRpgState();
+    saveRpgState(true);
     renderRpg();
   }
 
@@ -2434,14 +2480,14 @@
     rpgState.coins -= f.cost;
     rpgState.furniture.push(fid);
     rpgLogMsg = `🏠 お部屋に「${f.name}」を置いた！`;
-    saveRpgState();
+    saveRpgState(true);
     renderRpg();
   }
 
   function equipRpgSkill(sid) {
     if (!rpgState.unlockedSkills.includes(sid)) return;
     rpgState.equippedSkill = sid;
-    saveRpgState();
+    saveRpgState(true);
     renderRpg();
   }
 
