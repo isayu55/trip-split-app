@@ -168,8 +168,15 @@
     .cal-span-bar.cont-left { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -4px; padding-left: 6px; }
     .cal-span-bar.cont-right { border-top-right-radius: 0; border-bottom-right-radius: 0; margin-right: -4px; padding-right: 6px; }
 
-    /* タブを3列に変更 */
-    .tab-bar { grid-template-columns: 1fr 1fr 1fr; }
+    /* カレンダー：セル全体をタップ可能にする */
+    .cal-bg-grid { pointer-events: auto; }
+    .cal-bg-cell { cursor: pointer; }
+    .cal-fg-grid { pointer-events: none; }
+    .cal-day-header, .cal-span-bar { pointer-events: auto; }
+
+    /* タブを4列・コンパクト表示に変更 */
+    .tab-bar { grid-template-columns: repeat(4, 1fr); gap: 4px; }
+    .tab-btn { padding: 8px 2px; font-size: 0.78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     /* 予定カード内・モーダル内の写真サムネイル */
     .ev-photo-strip { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
@@ -190,6 +197,14 @@
     .lightbox-overlay img { max-width: 100%; max-height: 75vh; border-radius: 8px; object-fit: contain; }
     .lightbox-meta { color: #fff; font-size: 0.9rem; margin-top: 10px; text-align: center; }
     .lightbox-actions { display: flex; gap: 10px; margin-top: 12px; width: 100%; max-width: 320px; }
+
+    /* ミニゲームタブ */
+    .game-hud { display: flex; justify-content: space-between; align-items: center; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; font-size: 0.9rem; font-weight: bold; }
+    .game-canvas-wrap { position: relative; border-radius: 10px; overflow: hidden; border: 2px solid #cbd5e1; background: #e0f2fe; touch-action: manipulation; }
+    #gameCanvas { display: block; width: 100%; height: auto; aspect-ratio: 360 / 220; }
+    .game-char-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+    .game-char-preview { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; border: 2px solid #0066cc; background: #f1f5f9; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; overflow: hidden; }
+    .game-char-preview img { width: 100%; height: 100%; object-fit: cover; }
 
   </style>
 </head>
@@ -218,13 +233,16 @@
     <!-- タブ切り替え -->
     <div class="tab-bar">
       <button type="button" class="tab-btn active" id="tabBtnSplit" onclick="switchTab('split')">💰 割り勘</button>
-      <button type="button" class="tab-btn" id="tabBtnCalendar" onclick="switchTab('calendar')">📅 カレンダー</button>
+      <button type="button" class="tab-btn" id="tabBtnCalendar" onclick="switchTab('calendar')">📅 予定</button>
       <button type="button" class="tab-btn" id="tabBtnPhotos" onclick="switchTab('photos')">📷 写真</button>
+      <button type="button" class="tab-btn" id="tabBtnGame" onclick="switchTab('game')">🎮 ゲーム</button>
     </div>
+
 
     <!-- ==================== 割り勘タブ ==================== -->
     <div id="tabSplit">
-      <div class="card">
+      <div id="tabCalendar" style="display:none;">
+      <div class="card" id="calCard">
         <h2>
           <span>旅行を選択</span>
           <button class="btn-sub" onclick="toggleTripEditor()">＋ 新規 / メンバー編集</button>
@@ -377,6 +395,35 @@
       </div>
     </div>
 
+    <!-- ==================== ゲームタブ ==================== -->
+    <div id="tabGame" style="display:none;">
+      <div class="card">
+        <h2>
+          <span>🎮 キャララン！</span>
+          <button type="button" class="btn-sub" style="background:#0066cc;" onclick="startMiniGame()">▶ スタート</button>
+        </h2>
+        <div class="game-hud">
+          <span>スコア: <strong id="gameScoreVal">0</strong></span>
+          <span>🏆 ベスト: <strong id="gameBestVal">0</strong></span>
+        </div>
+        <div class="game-canvas-wrap">
+          <canvas id="gameCanvas" width="360" height="220"></canvas>
+        </div>
+        <p style="font-size:0.8rem; color:#64748b; margin:8px 0 0; text-align:center;">
+          画面タップ（PCはスペースキー）でジャンプ！2段ジャンプもできます。
+        </p>
+
+        <div class="game-char-row">
+          <div id="gameCharPreview" class="game-char-preview">🐣</div>
+          <input type="file" id="gameCharInput" accept="image/*" style="display:none;" onchange="handleGameCharUpload(event)">
+          <button type="button" class="btn-opt" style="margin:0; flex:1;" onclick="document.getElementById('gameCharInput').click()">
+            🖼 キャラ画像をアップロード
+          </button>
+          <button type="button" class="btn-sub" style="background:#94a3b8;" onclick="resetGameChar()">初期化</button>
+        </div>
+      </div>
+    </div>
+
 
     <!-- 右下固定 Gemini AIチャットボタン -->
     <button type="button" class="gemini-fab" aria-label="AIチャットを開く" onclick="openChatPanel()">
@@ -516,6 +563,9 @@
     } else {
       document.getElementById('loginScreen').style.display = 'block';
     }
+    initCalendarSwipe();
+    initMiniGame();
+
   };
 
   function formatDateYmd(d) {
@@ -585,13 +635,19 @@
     document.getElementById('tabSplit').style.display = tab === 'split' ? 'block' : 'none';
     document.getElementById('tabCalendar').style.display = tab === 'calendar' ? 'block' : 'none';
     document.getElementById('tabPhotos').style.display = tab === 'photos' ? 'block' : 'none';
+    document.getElementById('tabGame').style.display = tab === 'game' ? 'block' : 'none';
     document.getElementById('tabBtnSplit').classList.toggle('active', tab === 'split');
     document.getElementById('tabBtnCalendar').classList.toggle('active', tab === 'calendar');
     document.getElementById('tabBtnPhotos').classList.toggle('active', tab === 'photos');
+    document.getElementById('tabBtnGame').classList.toggle('active', tab === 'game');
     if (tab === 'calendar') renderCalendar();
     if (tab === 'photos') renderPhotoGallery();
+    if (tab === 'game') {
+      drawMiniGameFrame();
+    } else {
+      stopMiniGameLoop();
+    }
   }
-
 
   // ===== データ取得 =====
   async function fetchData() {
@@ -685,7 +741,7 @@
       const bgCellsHtml = weekDays.map(day => {
         const isToday = day.ymd === todayStr;
         const isSelected = day.ymd === selectedDateStr;
-        return `<div class="cal-bg-cell ${day.isOther ? 'other-month' : ''} ${isToday ? 'today' : ''} ${isSelected ? 'selected' : ''}"></div>`;
+        return `<div class="cal-bg-cell ${day.isOther ? 'other-month' : ''} ${isToday ? 'today' : ''} ${isSelected ? 'selected' : ''}" onclick="selectCalDate('${day.ymd}')"></div>`;
       }).join('');
 
       const dayHeadersHtml = weekDays.map(day => {
@@ -1600,6 +1656,285 @@
       return false;
     }
   }
+
+    // ===== カレンダー左右フリックで月移動 =====
+  function initCalendarSwipe() {
+    const calCard = document.getElementById('calCard');
+    if (!calCard) return;
+    let startX = 0, startY = 0;
+
+    calCard.addEventListener('touchstart', (e) => {
+      if (e.changedTouches.length === 0) return;
+      startX = e.changedTouches[0].clientX;
+      startY = e.changedTouches[0].clientY;
+    }, { passive: true });
+
+    calCard.addEventListener('touchend', (e) => {
+      if (e.changedTouches.length === 0) return;
+      const dx = e.changedTouches[0].clientX - startX;
+      const dy = e.changedTouches[0].clientY - startY;
+      // 横方向に45px以上、かつ縦スクロールより横移動が大きいときだけ月移動
+      if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        if (dx < 0) changeCalMonth(1);
+        else changeCalMonth(-1);
+      }
+    }, { passive: true });
+  }
+
+  // ===== ミニゲーム（キャララン！） =====
+  let gameAnimId = null;
+  let gameRunning = false;
+  let gameOver = false;
+  let gameScore = 0;
+  let gameBest = Number(localStorage.getItem('mini_game_best')) || 0;
+  let gameCharImg = null;
+  let gameFrame = 0;
+  let gameSpeed = 3.2;
+
+  const G_GROUND_Y = 186;
+  const gPlayer = { x: 54, y: G_GROUND_Y - 40, size: 40, vy: 0, jumps: 0 };
+  let gObstacles = [];
+  let gStars = [];
+
+  function initMiniGame() {
+    const bestEl = document.getElementById('gameBestVal');
+    if (bestEl) bestEl.innerText = gameBest;
+
+    const savedChar = localStorage.getItem('mini_game_char_img');
+    if (savedChar) loadGameCharFromDataUrl(savedChar);
+
+    const canvas = document.getElementById('gameCanvas');
+    if (canvas) {
+      const onAction = (e) => {
+        e.preventDefault();
+        if (!gameRunning) startMiniGame();
+        else jumpMiniGame();
+      };
+      canvas.addEventListener('pointerdown', onAction);
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (activeTab !== 'game') return;
+      if (e.code === 'Space' || e.code === 'ArrowUp') {
+        e.preventDefault();
+        if (!gameRunning) startMiniGame();
+        else jumpMiniGame();
+      }
+    });
+
+    drawMiniGameFrame();
+  }
+
+  function loadGameCharFromDataUrl(dataUrl) {
+    const img = new Image();
+    img.onload = () => {
+      gameCharImg = img;
+      const prev = document.getElementById('gameCharPreview');
+      if (prev) prev.innerHTML = `<img src="${dataUrl}" alt="char">`;
+      drawMiniGameFrame();
+    };
+    img.src = dataUrl;
+  }
+
+  function handleGameCharUpload(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 160;
+        const c = document.createElement('canvas');
+        c.width = size; c.height = size;
+        const ctx = c.getContext('2d');
+        // 中央を正方形に切り抜き
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        const dataUrl = c.toDataURL('image/png');
+        try { localStorage.setItem('mini_game_char_img', dataUrl); } catch (err) {}
+        loadGameCharFromDataUrl(dataUrl);
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+    event.target.value = '';
+  }
+
+  function resetGameChar() {
+    localStorage.removeItem('mini_game_char_img');
+    gameCharImg = null;
+    const prev = document.getElementById('gameCharPreview');
+    if (prev) prev.innerHTML = '🐣';
+    drawMiniGameFrame();
+  }
+
+  function stopMiniGameLoop() {
+    if (gameAnimId) {
+      cancelAnimationFrame(gameAnimId);
+      gameAnimId = null;
+    }
+    gameRunning = false;
+  }
+
+  function startMiniGame() {
+    stopMiniGameLoop();
+    gameRunning = true;
+    gameOver = false;
+    gameScore = 0;
+    gameFrame = 0;
+    gameSpeed = 3.2;
+    gPlayer.y = G_GROUND_Y - gPlayer.size;
+    gPlayer.vy = 0;
+    gPlayer.jumps = 0;
+    gObstacles = [];
+    gStars = [];
+    document.getElementById('gameScoreVal').innerText = '0';
+    gameLoop();
+  }
+
+  function jumpMiniGame() {
+    if (gPlayer.jumps < 2) {
+      gPlayer.vy = gPlayer.jumps === 0 ? -9.2 : -8.2;
+      gPlayer.jumps++;
+    }
+  }
+
+  function gameLoop() {
+    if (!gameRunning) return;
+    updateMiniGame();
+    drawMiniGameFrame();
+    if (gameRunning) {
+      gameAnimId = requestAnimationFrame(gameLoop);
+    }
+  }
+
+  function updateMiniGame() {
+    gameFrame++;
+    gameSpeed = Math.min(7.2, 3.2 + gameFrame * 0.0012);
+
+    // プレイヤー物理
+    gPlayer.vy += 0.46;
+    gPlayer.y += gPlayer.vy;
+    if (gPlayer.y >= G_GROUND_Y - gPlayer.size) {
+      gPlayer.y = G_GROUND_Y - gPlayer.size;
+      gPlayer.vy = 0;
+      gPlayer.jumps = 0;
+    }
+
+    // 障害物の出現
+    if (gameFrame % Math.max(48, Math.floor(92 - gameSpeed * 5)) === 0) {
+      const h = 24 + Math.floor(Math.random() * 24);
+      gObstacles.push({ x: 370, w: 20, h });
+    }
+
+    // ボーナス★の出現
+    if (gameFrame % 85 === 0) {
+      const y = 70 + Math.floor(Math.random() * 80);
+      gStars.push({ x: 370, y, r: 10, taken: false });
+    }
+
+    // 障害物移動＆当たり判定（少し優しめの判定）
+    const px = gPlayer.x + 7;
+    const py = gPlayer.y + 6;
+    const pw = gPlayer.size - 14;
+    const ph = gPlayer.size - 10;
+
+    for (let i = gObstacles.length - 1; i >= 0; i--) {
+      const ob = gObstacles[i];
+      ob.x -= gameSpeed;
+      const oy = G_GROUND_Y - ob.h;
+      if (px < ob.x + ob.w - 3 && px + pw > ob.x + 3 && py < G_GROUND_Y && py + ph > oy + 3) {
+        gameRunning = false;
+        gameOver = true;
+        if (gameScore > gameBest) {
+          gameBest = gameScore;
+          localStorage.setItem('mini_game_best', String(gameBest));
+          document.getElementById('gameBestVal').innerText = gameBest;
+        }
+        return;
+      }
+      if (ob.x + ob.w < -10) gObstacles.splice(i, 1);
+    }
+
+    // ★移動＆取得判定
+    for (let i = gStars.length - 1; i >= 0; i--) {
+      const st = gStars[i];
+      st.x -= gameSpeed;
+      const dist = Math.hypot((gPlayer.x + gPlayer.size / 2) - st.x, (gPlayer.y + gPlayer.size / 2) - st.y);
+      if (!st.taken && dist < gPlayer.size / 2 + st.r) {
+        st.taken = true;
+        gameScore += 50;
+      }
+      if (st.x < -20 || st.taken) gStars.splice(i, 1);
+    }
+
+    if (gameFrame % 6 === 0) gameScore += 1;
+    document.getElementById('gameScoreVal').innerText = gameScore;
+  }
+
+  function drawMiniGameFrame() {
+    const canvas = document.getElementById('gameCanvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+
+    // 空と地面
+    ctx.fillStyle = '#e0f2fe';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#86efac';
+    ctx.fillRect(0, G_GROUND_Y, W, H - G_GROUND_Y);
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(0, G_GROUND_Y, W, 4);
+
+    // ボーナス★
+    ctx.font = '20px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    gStars.forEach(st => ctx.fillText('⭐', st.x, st.y));
+
+    // 障害物
+    gObstacles.forEach(ob => {
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(ob.x, G_GROUND_Y - ob.h, ob.w, ob.h);
+      ctx.fillStyle = '#ea580c';
+      ctx.fillRect(ob.x, G_GROUND_Y - ob.h, ob.w, 5);
+    });
+
+    // キャラクター描画（アップロード画像があれば丸型アイコンで表示）
+    const cx = gPlayer.x + gPlayer.size / 2;
+    const cy = gPlayer.y + gPlayer.size / 2;
+    if (gameCharImg) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, gPlayer.size / 2, 0, Math.PI * 2);
+      ctx.closePath();
+      ctx.clip();
+      ctx.drawImage(gameCharImg, gPlayer.x, gPlayer.y, gPlayer.size, gPlayer.size);
+      ctx.restore();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, gPlayer.size / 2, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      ctx.font = '32px sans-serif';
+      ctx.fillText('🐣', cx, cy + 2);
+    }
+
+    // スタート前・ゲームオーバーのオーバーレイ
+    if (!gameRunning) {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.42)';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillText(gameOver ? `GAME OVER! (${gameScore}点)` : 'タップしてスタート！', W / 2, H / 2 - 8);
+      ctx.font = '13px sans-serif';
+      ctx.fillText(gameOver ? 'タップでもう一度遊ぶ' : '障害物をジャンプで避けよう', W / 2, H / 2 + 18);
+    }
+  }
+
 
 </script>
 </body>
