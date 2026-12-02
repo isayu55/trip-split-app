@@ -643,7 +643,9 @@
       ? String(ev.Members || '').split(',').map(s => s.trim()).filter(Boolean)
       : [...registeredUsers]; // 新規時はデフォルトで全員（2人）選択
 
-    const memberCandidates = [...new Set([...registeredUsers, ...selectedMembers].filter(Boolean))];
+    const fallbackUsers = ['ゆうま', 'あやか'];
+    const memberCandidates = [...new Set([...registeredUsers, ...fallbackUsers, ...selectedMembers].filter(Boolean))];
+
     document.getElementById('evMembersGrid').innerHTML = memberCandidates.map(m => `
       <label class="check-chip">
         <input type="checkbox" name="evMember" value="${escapeHtml(m)}" ${selectedMembers.includes(m) ? 'checked' : ''}>
