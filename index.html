@@ -167,6 +167,30 @@
     .cal-span-bar.u1 { background: #ec4899; }
     .cal-span-bar.cont-left { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -4px; padding-left: 6px; }
     .cal-span-bar.cont-right { border-top-right-radius: 0; border-bottom-right-radius: 0; margin-right: -4px; padding-right: 6px; }
+
+    /* タブを3列に変更 */
+    .tab-bar { grid-template-columns: 1fr 1fr 1fr; }
+
+    /* 予定カード内・モーダル内の写真サムネイル */
+    .ev-photo-strip { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+    .ev-photo-thumb { width: 54px; height: 54px; object-fit: cover; border-radius: 6px; border: 1px solid #cbd5e1; cursor: pointer; }
+    .modal-photo-wrap { position: relative; display: inline-block; }
+    .modal-photo-del { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; background: #ef4444; color: #fff; font-size: 11px; padding: 0; margin: 0; line-height: 20px; text-align: center; }
+
+    /* 写真タブ（日付ごとグリッド） */
+    .photo-date-group { margin-bottom: 18px; }
+    .photo-date-header { font-size: 0.92rem; font-weight: bold; color: #334155; margin-bottom: 8px; padding-bottom: 4px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; }
+    .photo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .photo-tile { position: relative; aspect-ratio: 1 / 1; border-radius: 8px; overflow: hidden; background: #e2e8f0; cursor: pointer; }
+    .photo-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .photo-tile-caption { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(transparent, rgba(0,0,0,0.68)); color: #fff; font-size: 0.68rem; padding: 10px 4px 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* 写真拡大ライトボックス */
+    .lightbox-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.88); display: none; flex-direction: column; justify-content: center; align-items: center; padding: 16px; z-index: 1200; }
+    .lightbox-overlay img { max-width: 100%; max-height: 75vh; border-radius: 8px; object-fit: contain; }
+    .lightbox-meta { color: #fff; font-size: 0.9rem; margin-top: 10px; text-align: center; }
+    .lightbox-actions { display: flex; gap: 10px; margin-top: 12px; width: 100%; max-width: 320px; }
+
   </style>
 </head>
 <body>
@@ -195,6 +219,7 @@
     <div class="tab-bar">
       <button type="button" class="tab-btn active" id="tabBtnSplit" onclick="switchTab('split')">💰 割り勘</button>
       <button type="button" class="tab-btn" id="tabBtnCalendar" onclick="switchTab('calendar')">📅 カレンダー</button>
+      <button type="button" class="tab-btn" id="tabBtnPhotos" onclick="switchTab('photos')">📷 写真</button>
     </div>
 
     <!-- ==================== 割り勘タブ ==================== -->
@@ -323,6 +348,26 @@
       </div>
     </div>
 
+    <!-- ==================== 写真タブ ==================== -->
+    <div id="tabPhotos" style="display:none;">
+      <div class="card">
+        <h2>
+          <span>📷 思い出アルバム</span>
+          <button type="button" class="btn-sub" style="background:#0066cc;" onclick="toggleDirectPhotoForm()">＋ 写真を追加</button>
+        </h2>
+        <div id="directPhotoForm" class="toggle-box" style="display:none; margin-bottom:12px;">
+          <label class="field-label">日付</label>
+          <input type="date" id="directPhotoDate">
+          <label class="field-label">タイトル / 場所（任意）</label>
+          <input type="text" id="directPhotoTitle" placeholder="例: 熱海旅行、ランチ">
+          <label class="field-label">写真を選択（複数枚OK）</label>
+          <input type="file" id="directPhotoFiles" accept="image/*" multiple style="margin:6px 0 10px;">
+          <button type="button" class="btn-green" id="directPhotoUploadBtn" onclick="uploadDirectPhotos()">アップロード</button>
+        </div>
+        <div id="photoGallery"></div>
+      </div>
+    </div>
+
     <!-- 右下固定 Gemini AIチャットボタン -->
     <button type="button" class="gemini-fab" aria-label="AIチャットを開く" onclick="openChatPanel()">
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -401,10 +446,23 @@
 
       <label class="field-label">メモ（任意）</label>
       <textarea id="evMemoInput" rows="2" placeholder="場所や持ち物など"></textarea>
+      <label class="field-label">写真（複数枚選択可）</label>
+      <input type="file" id="evPhotoInput" accept="image/*" multiple style="margin:4px 0 8px;">
+      <div id="evExistingPhotos" class="ev-photo-strip"></div>
+
       <div class="modal-actions">
         <button type="button" class="btn-cancel" onclick="closeEventModal()">キャンセル</button>
         <button type="button" id="saveEventBtn" onclick="saveCalendarEvent()">保存</button>
       </div>
+    </div>
+  </div>
+  <!-- 写真拡大モーダル -->
+  <div id="photoLightbox" class="lightbox-overlay" onclick="if(event.target===this) closeLightbox()">
+    <img id="lightboxImg" src="" alt="">
+    <div id="lightboxMeta" class="lightbox-meta"></div>
+    <div class="lightbox-actions">
+      <button type="button" class="btn-cancel" onclick="closeLightbox()">閉じる</button>
+      <button type="button" class="del-btn" style="flex:1; padding:12px;" id="lightboxDelBtn" onclick="deleteCurrentLightboxPhoto()">削除</button>
     </div>
   </div>
 
@@ -415,6 +473,9 @@
   let allRecords = [];
   let allArchives = [];
   let allEvents = [];
+  let allPhotos = [];
+  let currentLightboxPhotoId = '';
+
   let registeredUsers = [];
   let tripMembersMap = {};
   let appPass = '';
@@ -513,10 +574,14 @@
     activeTab = tab;
     document.getElementById('tabSplit').style.display = tab === 'split' ? 'block' : 'none';
     document.getElementById('tabCalendar').style.display = tab === 'calendar' ? 'block' : 'none';
+    document.getElementById('tabPhotos').style.display = tab === 'photos' ? 'block' : 'none';
     document.getElementById('tabBtnSplit').classList.toggle('active', tab === 'split');
     document.getElementById('tabBtnCalendar').classList.toggle('active', tab === 'calendar');
+    document.getElementById('tabBtnPhotos').classList.toggle('active', tab === 'photos');
     if (tab === 'calendar') renderCalendar();
+    if (tab === 'photos') renderPhotoGallery();
   }
+
 
   // ===== データ取得 =====
   async function fetchData() {
@@ -534,6 +599,7 @@
       allRecords = Array.isArray(data.records) ? data.records : [];
       allArchives = Array.isArray(data.archives) ? data.archives : [];
       allEvents = Array.isArray(data.events) ? data.events : [];
+      allPhotos = Array.isArray(data.photos) ? data.photos : [];
       registeredUsers = Array.isArray(data.users) ? data.users : [];
       if (currentUser && !registeredUsers.includes(currentUser)) registeredUsers.push(currentUser);
       tripMembersMap = data.trips || {};
@@ -548,6 +614,7 @@
       updateTripDropdown();
       onTripChange();
       renderCalendar();
+      renderPhotoGallery();
     } catch (err) {
       document.getElementById('settlementList').innerText = 'データの取得に失敗しました。';
     }
@@ -703,11 +770,17 @@
       const endD = String(ev.EndDate || startD).slice(0, 10);
       const dateRange = (endD && endD !== startD) ? `[${startD.slice(5)}-${endD.slice(5)}] ` : '';
       const timeRange = ev.Time ? (ev.EndTime ? `${ev.Time}-${ev.EndTime} ` : `${ev.Time} `) : '';
+      const evPhotos = allPhotos.filter(p => p.EventID === ev.ID);
+      const photosHtml = evPhotos.length > 0
+        ? `<div class="ev-photo-strip">${evPhotos.map(p => `<img class="ev-photo-thumb" src="${getDriveThumbUrl(p.FileID, 400)}" loading="lazy" onclick="openLightbox('${escapeHtml(p.ID)}')">`).join('')}</div>`
+        : '';
+
       return `
-        <div class="event-card ${cls}">
-          <div>
+        <div class="event-card ${cls}" style="align-items:flex-start;">
+          <div style="flex:1; min-width:0;">
             <strong>${escapeHtml(dateRange + timeRange + ev.Title)}</strong><br>
             <small style="color:#475569;">対象: ${escapeHtml(ev.Members || '未指定')}${ev.Memo ? ' / ' + escapeHtml(ev.Memo) : ''}</small>
+            ${photosHtml}
           </div>
           <div class="history-actions">
             <button class="edit-btn" onclick="openEventModal('${escapeHtml(ev.ID)}')">編集</button>
@@ -717,7 +790,6 @@
       `;
     }).join('');
   }
-
 
   function openEventModal(id = '') {
     const ev = id ? allEvents.find(e => e.ID === id) : null;
@@ -745,7 +817,8 @@
         <span>${escapeHtml(m)}</span>
       </label>
     `).join('');
-
+    document.getElementById('evPhotoInput').value = '';
+    renderModalExistingPhotos(ev ? ev.ID : '');
     document.getElementById('eventModal').style.display = 'flex';
   }
 
@@ -764,6 +837,7 @@
     const members = [...document.querySelectorAll('input[name="evMember"]:checked')].map(b => b.value).join(',');
     const repeatType = id ? 'none' : (document.getElementById('evRepeatSelect')?.value || 'none');
     const repeatCount = id ? 1 : Math.max(1, Math.min(52, Number(document.getElementById('evRepeatCountInput')?.value) || 1));
+    const photoFiles = [...(document.getElementById('evPhotoInput')?.files || [])];
 
     if (!date || !title) {
       alert('日付とタイトルを入力してください');
@@ -776,23 +850,19 @@
 
     const shiftYmd = (ymd, stepIdx, type) => {
       const [y, m, d] = ymd.split('-').map(Number);
-      if (type === 'weekly') {
-        return formatDateYmd(new Date(y, m - 1, d + stepIdx * 7));
-      }
-      if (type === 'yearly') {
-        return formatDateYmd(new Date(y + stepIdx, m - 1, d));
-      }
+      if (type === 'weekly') return formatDateYmd(new Date(y, m - 1, d + stepIdx * 7));
+      if (type === 'yearly') return formatDateYmd(new Date(y + stepIdx, m - 1, d));
       return ymd;
     };
 
     try {
+      let targetEventId = id;
       if (id) {
         await fetch(GAS_API_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain' },
           body: JSON.stringify({
-            pass: appPass,
-            action: 'editEvent',
+            pass: appPass, action: 'editEvent',
             id, date, endDate, time, endTime, title, members: members || currentUser, memo
           })
         });
@@ -801,34 +871,48 @@
         for (let k = 0; k < totalSteps; k++) {
           const curStart = shiftYmd(date, k, repeatType);
           const curEnd = shiftYmd(endDate, k, repeatType);
-          await fetch(GAS_API_URL, {
+          const res = await fetch(GAS_API_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'text/plain' },
             body: JSON.stringify({
-              pass: appPass,
-              action: 'addEvent',
-              date: curStart,
-              endDate: curEnd,
-              time,
-              endTime,
-              title,
-              members: members || currentUser,
-              memo
+              pass: appPass, action: 'addEvent',
+              date: curStart, endDate: curEnd, time, endTime, title, members: members || currentUser, memo
             })
           });
+          const resJson = await res.json();
+          if (k === 0 && resJson.id) targetEventId = resJson.id;
         }
       }
+
+      // 選択された写真を順番にアップロード
+      for (let i = 0; i < photoFiles.length; i++) {
+        btn.innerText = `写真アップロード中 (${i + 1}/${photoFiles.length})...`;
+        const base64Data = await resizeImageToBase64(photoFiles[i], 1200);
+        await fetch(GAS_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain' },
+          body: JSON.stringify({
+            pass: appPass,
+            action: 'uploadPhoto',
+            eventId: targetEventId,
+            date,
+            title,
+            uploader: currentUser,
+            imageBase64: base64Data
+          })
+        });
+      }
+
       selectedDateStr = date;
       closeEventModal();
       await fetchData();
     } catch (err) {
-      alert('予定の保存に失敗しました');
+      alert('予定または写真の保存に失敗しました');
     } finally {
       btn.disabled = false;
       btn.innerText = '保存';
     }
   }
-
 
   async function deleteCalendarEvent(id) {
     if (!confirm('この予定を削除しますか？')) return;
@@ -1299,6 +1383,154 @@
       ? '<p style="color:#666; font-size:0.9rem;">アーカイブされた履歴はありません</p>'
       : [...archives].reverse().map(r => `<div class="archive-item"><span class="archive-badge">清算済 ${escapeHtml(r.ArchivedAt || r.Date || '')}</span><br><strong>${escapeHtml(r.Item)}</strong> (${Number(r.Amount).toLocaleString()}円)<br><small>支払: ${escapeHtml(r.Payer)} ／ 対象: ${escapeHtml(r.Participants)}</small></div>`).join('');
   }
+
+  // ===== 写真アルバム・ライトボックス =====
+  function getDriveThumbUrl(fileId, size = 800) {
+    return 'https://' + 'drive.google.com/thumbnail?id=' + encodeURIComponent(fileId) + '&sz=w' + size;
+  }
+
+  function renderModalExistingPhotos(eventId) {
+    const box = document.getElementById('evExistingPhotos');
+    if (!eventId) { box.innerHTML = ''; return; }
+    const evPhotos = allPhotos.filter(p => p.EventID === eventId);
+    box.innerHTML = evPhotos.map(p => `
+      <div class="modal-photo-wrap">
+        <img class="ev-photo-thumb" src="${getDriveThumbUrl(p.FileID, 300)}" onclick="openLightbox('${escapeHtml(p.ID)}')">
+        <button type="button" class="modal-photo-del" onclick="deletePhotoById('${escapeHtml(p.ID)}', true)">✕</button>
+      </div>
+    `).join('');
+  }
+
+  function toggleDirectPhotoForm() {
+    const form = document.getElementById('directPhotoForm');
+    const isHidden = form.style.display === 'none';
+    form.style.display = isHidden ? 'block' : 'none';
+    if (isHidden) {
+      document.getElementById('directPhotoDate').value = selectedDateStr || formatDateYmd(new Date());
+      document.getElementById('directPhotoTitle').value = '';
+      document.getElementById('directPhotoFiles').value = '';
+    }
+  }
+
+  async function uploadDirectPhotos() {
+    const date = document.getElementById('directPhotoDate').value;
+    const title = document.getElementById('directPhotoTitle').value.trim();
+    const files = [...(document.getElementById('directPhotoFiles').files || [])];
+    if (!date || files.length === 0) {
+      alert('日付と写真（1枚以上）を選択してください');
+      return;
+    }
+
+    const btn = document.getElementById('directPhotoUploadBtn');
+    btn.disabled = true;
+    try {
+      for (let i = 0; i < files.length; i++) {
+        btn.innerText = `アップロード中 (${i + 1}/${files.length})...`;
+        const base64Data = await resizeImageToBase64(files[i], 1200);
+        await fetch(GAS_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain' },
+          body: JSON.stringify({
+            pass: appPass,
+            action: 'uploadPhoto',
+            eventId: '',
+            date,
+            title,
+            uploader: currentUser,
+            imageBase64: base64Data
+          })
+        });
+      }
+      document.getElementById('directPhotoForm').style.display = 'none';
+      await fetchData();
+    } catch (err) {
+      alert('写真のアップロードに失敗しました');
+    } finally {
+      btn.disabled = false;
+      btn.innerText = 'アップロード';
+    }
+  }
+
+  function renderPhotoGallery() {
+    const container = document.getElementById('photoGallery');
+    if (!container) return;
+    if (allPhotos.length === 0) {
+      container.innerHTML = '<p style="color:#666; font-size:0.9rem; text-align:center;">まだ写真がありません。予定の追加画面や上の「＋ 写真を追加」から保存できます。</p>';
+      return;
+    }
+
+    // 日付ごとにグルーピングして新しい順に並べる
+    const grouped = {};
+    allPhotos.forEach(p => {
+      const d = String(p.Date || '日付なし').slice(0, 10);
+      if (!grouped[d]) grouped[d] = [];
+      grouped[d].push(p);
+    });
+    const sortedDates = Object.keys(grouped).sort((a, b) => b.localeCompare(a));
+
+    container.innerHTML = sortedDates.map(d => {
+      const list = grouped[d];
+      const tilesHtml = list.map(p => `
+        <div class="photo-tile" onclick="openLightbox('${escapeHtml(p.ID)}')">
+          <img src="${getDriveThumbUrl(p.FileID, 600)}" loading="lazy" alt="${escapeHtml(p.Title || '')}">
+          ${p.Title ? `<div class="photo-tile-caption">${escapeHtml(p.Title)}</div>` : ''}
+        </div>
+      `).join('');
+
+      return `
+        <div class="photo-date-group">
+          <div class="photo-date-header">
+            <span>📅 ${escapeHtml(d)}</span>
+            <small style="color:#64748b; font-weight:normal;">${list.length}枚</small>
+          </div>
+          <div class="photo-grid">${tilesHtml}</div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function openLightbox(photoId) {
+    const p = allPhotos.find(x => x.ID === photoId);
+    if (!p) return;
+    currentLightboxPhotoId = p.ID;
+    document.getElementById('lightboxImg').src = getDriveThumbUrl(p.FileID, 1600);
+    const metaParts = [String(p.Date || '').slice(0, 10), p.Title, p.Uploader ? `by ${p.Uploader}` : ''].filter(Boolean);
+    document.getElementById('lightboxMeta').innerText = metaParts.join(' ／ ');
+    document.getElementById('photoLightbox').style.display = 'flex';
+  }
+
+  function closeLightbox() {
+    document.getElementById('photoLightbox').style.display = 'none';
+    document.getElementById('lightboxImg').src = '';
+    currentLightboxPhotoId = '';
+  }
+
+  async function deleteCurrentLightboxPhoto() {
+    if (!currentLightboxPhotoId) return;
+    const ok = await deletePhotoById(currentLightboxPhotoId, false);
+    if (ok) closeLightbox();
+  }
+
+  async function deletePhotoById(photoId, refreshModal) {
+    if (!confirm('この写真を削除しますか？（Googleドライブからもゴミ箱へ移動します）')) return false;
+    try {
+      await fetch(GAS_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({ pass: appPass, action: 'deletePhoto', id: photoId })
+      });
+      await fetchData();
+      if (refreshModal) {
+        const evId = document.getElementById('editEventId').value;
+        renderModalExistingPhotos(evId);
+      }
+      return true;
+    } catch (err) {
+      alert('写真の削除に失敗しました');
+      return false;
+    }
+  }
+
 </script>
 </body>
 </html>
