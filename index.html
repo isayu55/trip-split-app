@@ -431,7 +431,8 @@
         </h2>
         <div class="game-hud">
           <span>スコア: <strong id="gameScoreVal">0</strong></span>
-          <span>🏆 ベスト(<span id="gameBestLabel">かんたん</span>): <strong id="gameBestVal">0</strong></span>
+          <span>⏱ <strong id="gameTimeVal">60</strong>秒</span>
+          <span>🏆 <strong id="gameBestVal">0</strong></span>
         </div>
         <div class="game-canvas-wrap">
           <canvas id="gameCanvas" width="360" height="220"></canvas>
@@ -1759,6 +1760,9 @@
   let gameAnimId = null;
   let gameRunning = false;
   let gameOver = false;
+  let gameTimeUp = false;
+  let gameStartTime = 0;
+  const GAME_LIMIT_SEC = 60;
   let gameScore = 0;
   let gameFrame = 0;
   let gameSpeed = 3.2;
@@ -1863,6 +1867,9 @@
     gameScore = 0;
     gameFrame = 0;
     gameSpeed = ch.baseSpeed;
+    gameTimeUp = false;
+    gameStartTime = performance.now();
+    document.getElementById('gameTimeVal').innerText = String(GAME_LIMIT_SEC);
     gPlayer.y = G_GROUND_Y - gPlayer.size;
     gPlayer.vy = 0;
     gPlayer.jumps = 0;
@@ -1891,6 +1898,23 @@
   function updateMiniGame() {
     const ch = getCurrentChar();
     gameFrame++;
+    const elapsedSec = (performance.now() - gameStartTime) / 1000;
+    const remainSec = Math.max(0, Math.ceil(GAME_LIMIT_SEC - elapsedSec));
+    document.getElementById('gameTimeVal').innerText = String(remainSec);
+
+    if (elapsedSec >= GAME_LIMIT_SEC) {
+      gameRunning = false;
+      gameOver = true;
+      gameTimeUp = true;
+      const bestKey = getBestScoreKey(ch.id);
+      const curBest = Number(localStorage.getItem(bestKey)) || 0;
+      if (gameScore > curBest) {
+        localStorage.setItem(bestKey, String(gameScore));
+        updateGameBestDisplay();
+      }
+      savePlayerGameScore(ch.id, gameScore);
+      return;
+    }
     gameSpeed = Math.min(ch.maxSpeed, ch.baseSpeed + gameFrame * ch.accel);
 
     // プレイヤー物理
@@ -2004,9 +2028,12 @@
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 20px sans-serif';
-      ctx.fillText(gameOver ? `GAME OVER! (${gameScore}点)` : `${ch.name}（${ch.diffLabel}）`, W / 2, H / 2 - 8);
+      const titleMsg = gameTimeUp
+        ? `TIME UP! (${gameScore}点)`
+        : (gameOver ? `GAME OVER! (${gameScore}点)` : `${ch.name}（${ch.diffLabel}）`);
+      ctx.fillText(titleMsg, W / 2, H / 2 - 8);
       ctx.font = '13px sans-serif';
-      ctx.fillText(gameOver ? 'タップでもう一度遊ぶ' : 'タップしてスタート！', W / 2, H / 2 + 18);
+      ctx.fillText(gameOver ? 'タップでもう一度遊ぶ' : '60秒間でハイスコアを目指そう！', W / 2, H / 2 + 18);
     }
   }
 
@@ -2047,7 +2074,6 @@
     const list = allGameScores
       .filter(s => String(s.CharID) === ch.id)
       .sort((a, b) => (Number(b.Score) || 0) - (Number(a.Score) || 0));
-
     const medals = ['🥇', '🥈', '🥉'];
     const rowsHtml = list.length === 0
       ? '<p style="color:#64748b; font-size:0.85rem; margin:0;">まだ記録がありません</p>'
@@ -2063,7 +2089,7 @@
         }).join('');
 
     box.innerHTML = `
-      <div class="game-ranking-title">🏆 ${escapeHtml(ch.name)}（${escapeHtml(ch.diffLabel)}）ランキング</div>
+      <div class="game-ranking-title">🏆 今週の${escapeHtml(ch.name)}（${escapeHtml(ch.diffLabel)}）ランキング（月曜リセット）</div>
       ${rowsHtml}
     `;
   }
