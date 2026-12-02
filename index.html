@@ -387,6 +387,16 @@
       <input type="text" id="evTitleInput" placeholder="例: ディナー、映画、旅行">
       <label class="field-label">対象者（複数選択可）</label>
       <div id="evMembersGrid" class="checkbox-grid"></div>
+      <label class="field-label">繰り返し</label>
+      <div class="range-row">
+        <select id="evRepeatSelect" style="flex:1; margin:4px 0 10px;">
+          <option value="none">繰り返さない</option>
+          <option value="weekly">毎週</option>
+          <option value="yearly">毎年</option>
+        </select>
+        <input type="number" id="evRepeatCountInput" min="1" max="52" value="4" placeholder="回数" style="width:88px; flex:none; margin:4px 0 10px;">
+      </div>
+
       <label class="field-label">メモ（任意）</label>
       <textarea id="evMemoInput" rows="2" placeholder="場所や持ち物など"></textarea>
       <div class="modal-actions">
@@ -593,20 +603,17 @@
       const weekStartYmd = weekDays[0].ymd;
       const weekEndYmd = weekDays[6].ymd;
 
-      // 背景マス目
       const bgCellsHtml = weekDays.map(day => {
         const isToday = day.ymd === todayStr;
         const isSelected = day.ymd === selectedDateStr;
         return `<div class="cal-bg-cell ${day.isOther ? 'other-month' : ''} ${isToday ? 'today' : ''} ${isSelected ? 'selected' : ''}"></div>`;
       }).join('');
 
-      // 日付数字（1行目）
       const dayHeadersHtml = weekDays.map(day => {
         const isSelected = day.ymd === selectedDateStr;
         return `<div class="cal-day-header ${day.isOther ? 'other-month' : ''} ${isSelected ? 'selected' : ''}" style="grid-column:${day.col}; grid-row:1;" onclick="selectCalDate('${day.ymd}')">${day.dayNum}</div>`;
       }).join('');
 
-      // この週にかかる予定を抽出し、重ならないよう段（レーン）割り当て
       const weekEvents = allEvents
         .filter(ev => {
           const evStart = String(ev.Date || '').slice(0, 10);
@@ -630,7 +637,7 @@
         })
         .sort((a, b) => (a.startCol - b.startCol) || ((b.endCol - b.startCol) - (a.endCol - a.startCol)));
 
-      const laneEndCols = []; // 各段の最後の使用列
+      const laneEndCols = [];
       const barsHtml = weekEvents.map(item => {
         let laneIdx = laneEndCols.findIndex(lastCol => lastCol < item.startCol);
         if (laneIdx === -1) {
@@ -640,7 +647,7 @@
           laneEndCols[laneIdx] = item.endCol;
         }
 
-        const gridRow = laneIdx + 2; // 1行目は日付なので予定は2行目以降
+        const gridRow = laneIdx + 2;
         const cls = getEventColorClass(item.ev.Members);
         const contCls = `${item.contLeft ? 'cont-left' : ''} ${item.contRight ? 'cont-right' : ''}`;
         const timePrefix = item.ev.Time && !item.contLeft ? `${item.ev.Time} ` : '';
@@ -753,6 +760,8 @@
     const title = document.getElementById('evTitleInput').value.trim();
     const memo = document.getElementById('evMemoInput').value.trim();
     const members = [...document.querySelectorAll('input[name="evMember"]:checked')].map(b => b.value).join(',');
+    const repeatType = id ? 'none' : (document.getElementById('evRepeatSelect')?.value || 'none');
+    const repeatCount = id ? 1 : Math.max(1, Math.min(52, Number(document.getElementById('evRepeatCountInput')?.value) || 1));
 
     if (!date || !title) {
       alert('日付とタイトルを入力してください');
@@ -763,16 +772,50 @@
     btn.disabled = true;
     btn.innerText = '保存中...';
 
+    const shiftYmd = (ymd, stepIdx, type) => {
+      const [y, m, d] = ymd.split('-').map(Number);
+      if (type === 'weekly') {
+        return formatDateYmd(new Date(y, m - 1, d + stepIdx * 7));
+      }
+      if (type === 'yearly') {
+        return formatDateYmd(new Date(y + stepIdx, m - 1, d));
+      }
+      return ymd;
+    };
+
     try {
-      await fetch(GAS_API_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain' },
-        body: JSON.stringify({
-          pass: appPass,
-          action: id ? 'editEvent' : 'addEvent',
-          id, date, endDate, time, endTime, title, members: members || currentUser, memo
-        })
-      });
+      if (id) {
+        await fetch(GAS_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain' },
+          body: JSON.stringify({
+            pass: appPass,
+            action: 'editEvent',
+            id, date, endDate, time, endTime, title, members: members || currentUser, memo
+          })
+        });
+      } else {
+        const totalSteps = repeatType === 'none' ? 1 : repeatCount;
+        for (let k = 0; k < totalSteps; k++) {
+          const curStart = shiftYmd(date, k, repeatType);
+          const curEnd = shiftYmd(endDate, k, repeatType);
+          await fetch(GAS_API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain' },
+            body: JSON.stringify({
+              pass: appPass,
+              action: 'addEvent',
+              date: curStart,
+              endDate: curEnd,
+              time,
+              endTime,
+              title,
+              members: members || currentUser,
+              memo
+            })
+          });
+        }
+      }
       selectedDateStr = date;
       closeEventModal();
       await fetchData();
@@ -783,6 +826,7 @@
       btn.innerText = '保存';
     }
   }
+
 
   async function deleteCalendarEvent(id) {
     if (!confirm('この予定を削除しますか？')) return;
