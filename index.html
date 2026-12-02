@@ -143,6 +143,15 @@
     .range-row { display: flex; align-items: center; gap: 6px; }
     .range-row input { flex: 1; margin: 4px 0 10px; }
     .range-sep { color: #64748b; font-weight: bold; }
+    .cal-cell {
+      min-height: 68px; padding: 4px 2px; border-radius: 8px; border: 1px solid #f1f5f9; background: #fff; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; overflow: hidden;
+    }
+    .cal-title-chip {
+      width: 100%; font-size: 0.68rem; line-height: 1.2; padding: 2px 3px; margin-top: 2px; border-radius: 4px; color: #fff; background: #8b5cf6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left;
+    }
+    .cal-title-chip.u0 { background: #3b82f6; }
+    .cal-title-chip.u1 { background: #ec4899; }
+    .cal-cell.selected .cal-title-chip { background: rgba(255,255,255,0.25); color: #fff; }
 
   </style>
 </head>
@@ -561,17 +570,19 @@
       const dayEvents = allEvents.filter(ev => isEventOnDate(ev, ymd));
 
 
-      const dotsHtml = dayEvents.slice(0, 4).map(ev => {
+      const titlesHtml = dayEvents.slice(0, 2).map(ev => {
         const cls = getEventColorClass(ev.Members);
-        return `<span class="cal-dot dot-${cls}"></span>`;
-      }).join('');
+        const timePrefix = ev.Time ? `${ev.Time} ` : '';
+        return `<div class="cal-title-chip ${cls}">${escapeHtml(timePrefix + (ev.Title || ''))}</div>`;
+      }).join('') + (dayEvents.length > 2 ? `<div style="font-size:0.65rem; opacity:0.8; margin-top:1px;">+${dayEvents.length - 2}件</div>` : '');
 
       html += `
         <div class="cal-cell ${isOther ? 'other-month' : ''} ${isToday ? 'today' : ''} ${isSelected ? 'selected' : ''}" onclick="selectCalDate('${ymd}')">
           <div class="cal-day-num">${d.getDate()}</div>
-          <div class="cal-dots">${dotsHtml}</div>
+          ${titlesHtml}
         </div>
       `;
+
     }
     grid.innerHTML = html;
 
