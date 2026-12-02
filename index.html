@@ -140,6 +140,10 @@
     .btn-cancel { background: #94a3b8; }
     .toggle-box { background: #f8f9fa; padding: 12px; border-radius: 8px; margin-top: 8px; border: 1px solid #e1e4e8; }
     .loading { text-align: center; color: #666; font-size: 0.9rem; padding: 8px; }
+    .range-row { display: flex; align-items: center; gap: 6px; }
+    .range-row input { flex: 1; margin: 4px 0 10px; }
+    .range-sep { color: #64748b; font-weight: bold; }
+
   </style>
 </head>
 <body>
@@ -345,10 +349,18 @@
     <div class="modal-content">
       <h2 id="eventModalTitle">予定を追加</h2>
       <input type="hidden" id="editEventId">
-      <label class="field-label">日付</label>
-      <input type="date" id="evDateInput">
-      <label class="field-label">時間（任意）</label>
-      <input type="time" id="evTimeInput">
+      <label class="field-label">日付（開始 - 終了）</label>
+      <div class="range-row">
+        <input type="date" id="evDateInput" onchange="if(!document.getElementById('evEndDateInput').value || document.getElementById('evEndDateInput').value < this.value) document.getElementById('evEndDateInput').value = this.value;">
+        <span class="range-sep">-</span>
+        <input type="date" id="evEndDateInput">
+      </div>
+      <label class="field-label">時間（開始 - 終了・任意）</label>
+      <div class="range-row">
+        <input type="time" id="evTimeInput">
+        <span class="range-sep">-</span>
+        <input type="time" id="evEndTimeInput">
+      </div>
       <label class="field-label">タイトル</label>
       <input type="text" id="evTitleInput" placeholder="例: ディナー、映画、旅行">
       <label class="field-label">対象者（複数選択可）</label>
@@ -522,6 +534,13 @@
     return 'u0';
   }
 
+  function isEventOnDate(ev, ymd) {
+    const start = String(ev.Date || '').slice(0, 10);
+    const end = String(ev.EndDate || ev.Date || '').slice(0, 10);
+    return start && ymd >= start && ymd <= end;
+  }
+
+
   function renderCalendar() {
     document.getElementById('calMonthTitle').innerText = `${calYear}年 ${calMonth + 1}月`;
     const grid = document.getElementById('calGrid');
@@ -539,7 +558,8 @@
       const isOther = d.getMonth() !== calMonth;
       const isToday = ymd === todayStr;
       const isSelected = ymd === selectedDateStr;
-      const dayEvents = allEvents.filter(ev => String(ev.Date).startsWith(ymd));
+      const dayEvents = allEvents.filter(ev => isEventOnDate(ev, ymd));
+
 
       const dotsHtml = dayEvents.slice(0, 4).map(ev => {
         const cls = getEventColorClass(ev.Members);
@@ -576,7 +596,7 @@
     document.getElementById('selectedDateTitle').innerText = `${selectedDateStr} の予定`;
     const list = document.getElementById('dayEventsList');
     const dayEvents = allEvents
-      .filter(ev => String(ev.Date).startsWith(selectedDateStr))
+      .filter(ev => isEventOnDate(ev, selectedDateStr))
       .sort((a, b) => String(a.Time || '').localeCompare(String(b.Time || '')));
 
     if (dayEvents.length === 0) {
@@ -586,11 +606,15 @@
 
     list.innerHTML = dayEvents.map(ev => {
       const cls = getEventColorClass(ev.Members);
+      const startD = String(ev.Date || '').slice(0, 10);
+      const endD = String(ev.EndDate || startD).slice(0, 10);
+      const dateRange = (endD && endD !== startD) ? `[${startD.slice(5)}-${endD.slice(5)}] ` : '';
+      const timeRange = ev.Time ? (ev.EndTime ? `${ev.Time}-${ev.EndTime} ` : `${ev.Time} `) : '';
       return `
         <div class="event-card ${cls}">
           <div>
-            <strong>${ev.Time ? escapeHtml(ev.Time) + ' ' : ''}${escapeHtml(ev.Title)}</strong><br>
-            <small style="color:#475569;">対象: ${escapeHtml(ev.Members || '未指定')}${ev.Memo ? ' ／ ' + escapeHtml(ev.Memo) : ''}</small>
+            <strong>${escapeHtml(dateRange + timeRange + ev.Title)}</strong><br>
+            <small style="color:#475569;">対象: ${escapeHtml(ev.Members || '未指定')}${ev.Memo ? ' / ' + escapeHtml(ev.Memo) : ''}</small>
           </div>
           <div class="history-actions">
             <button class="edit-btn" onclick="openEventModal('${escapeHtml(ev.ID)}')">編集</button>
@@ -601,12 +625,17 @@
     }).join('');
   }
 
+
   function openEventModal(id = '') {
     const ev = id ? allEvents.find(e => e.ID === id) : null;
+    const startD = ev ? String(ev.Date || '').slice(0, 10) : selectedDateStr;
+    const endD = ev ? String(ev.EndDate || startD).slice(0, 10) : selectedDateStr;
     document.getElementById('eventModalTitle').innerText = ev ? '予定を編集' : '予定を追加';
     document.getElementById('editEventId').value = ev ? ev.ID : '';
-    document.getElementById('evDateInput').value = ev ? String(ev.Date).slice(0, 10) : selectedDateStr;
+    document.getElementById('evDateInput').value = startD;
+    document.getElementById('evEndDateInput').value = endD;
     document.getElementById('evTimeInput').value = ev ? (ev.Time || '') : '';
+    document.getElementById('evEndTimeInput').value = ev ? (ev.EndTime || '') : '';
     document.getElementById('evTitleInput').value = ev ? (ev.Title || '') : '';
     document.getElementById('evMemoInput').value = ev ? (ev.Memo || '') : '';
 
@@ -632,7 +661,9 @@
   async function saveCalendarEvent() {
     const id = document.getElementById('editEventId').value;
     const date = document.getElementById('evDateInput').value;
+    const endDate = document.getElementById('evEndDateInput').value || date;
     const time = document.getElementById('evTimeInput').value;
+    const endTime = document.getElementById('evEndTimeInput').value;
     const title = document.getElementById('evTitleInput').value.trim();
     const memo = document.getElementById('evMemoInput').value.trim();
     const members = [...document.querySelectorAll('input[name="evMember"]:checked')].map(b => b.value).join(',');
@@ -653,7 +684,7 @@
         body: JSON.stringify({
           pass: appPass,
           action: id ? 'editEvent' : 'addEvent',
-          id, date, time, title, members: members || currentUser, memo
+          id, date, endDate, time, endTime, title, members: members || currentUser, memo
         })
       });
       selectedDateStr = date;
