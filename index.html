@@ -153,6 +153,29 @@
     .cal-title-chip.u1 { background: #ec4899; }
     .cal-cell.selected .cal-title-chip { background: rgba(255,255,255,0.25); color: #fff; }
 
+    .cal-dow-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; margin-bottom: 4px; }
+    .cal-weeks { display: flex; flex-direction: column; gap: 4px; }
+    .cal-week-row { position: relative; display: grid; grid-template-columns: repeat(7, 1fr); min-height: 74px; border-radius: 8px; }
+    .cal-bg-grid { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; pointer-events: none; }
+    .cal-bg-cell { border-radius: 8px; border: 1px solid #f1f5f9; background: #fff; }
+    .cal-bg-cell.other-month { opacity: 0.35; }
+    .cal-bg-cell.today { border-color: #0066cc; background: #f0f7ff; }
+    .cal-bg-cell.selected { background: #0066cc; border-color: #0066cc; }
+
+    .cal-fg-grid { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(7, 1fr); grid-auto-rows: minmax(20px, auto); column-gap: 4px; row-gap: 2px; padding: 4px 0; }
+    .cal-day-header { grid-row: 1; text-align: center; font-size: 0.85rem; font-weight: bold; padding: 2px 0; cursor: pointer; user-select: none; }
+    .cal-day-header.other-month { opacity: 0.35; }
+    .cal-day-header.selected { color: #fff; }
+
+    .cal-span-bar {
+      font-size: 0.7rem; line-height: 1.25; padding: 2px 5px; color: #fff; background: #8b5cf6;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; user-select: none;
+      border-radius: 5px;
+    }
+    .cal-span-bar.u0 { background: #3b82f6; }
+    .cal-span-bar.u1 { background: #ec4899; }
+    .cal-span-bar.cont-left { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -4px; padding-left: 6px; }
+    .cal-span-bar.cont-right { border-top-right-radius: 0; border-bottom-right-radius: 0; margin-right: -4px; padding-right: 6px; }
   </style>
 </head>
 <body>
@@ -295,7 +318,8 @@
           <span id="calMonthTitle" class="cal-month-title"></span>
           <button type="button" class="cal-nav-btn" onclick="changeCalMonth(1)">次月 ▶</button>
         </div>
-        <div class="cal-grid" id="calGrid"></div>
+        <div class="cal-dow-grid" id="calDowGrid"></div>
+        <div class="cal-weeks" id="calGrid"></div>
         <div class="cal-legend" id="calLegend"></div>
       </div>
 
@@ -552,41 +576,101 @@
 
   function renderCalendar() {
     document.getElementById('calMonthTitle').innerText = `${calYear}年 ${calMonth + 1}月`;
-    const grid = document.getElementById('calGrid');
     const dows = ['日', '月', '火', '水', '木', '金', '土'];
-    let html = dows.map((d, idx) => `<div class="cal-dow ${idx === 0 ? 'sun' : idx === 6 ? 'sat' : ''}">${d}</div>`).join('');
+    document.getElementById('calDowGrid').innerHTML = dows
+      .map((d, idx) => `<div class="cal-dow ${idx === 0 ? 'sun' : idx === 6 ? 'sat' : ''}">${d}</div>`)
+      .join('');
 
+    const weeksEl = document.getElementById('calGrid');
     const firstDay = new Date(calYear, calMonth, 1);
     const startOffset = firstDay.getDay();
     const startDate = new Date(calYear, calMonth, 1 - startOffset);
     const todayStr = formatDateYmd(new Date());
 
-    for (let i = 0; i < 42; i++) {
-      const d = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + i);
-      const ymd = formatDateYmd(d);
-      const isOther = d.getMonth() !== calMonth;
-      const isToday = ymd === todayStr;
-      const isSelected = ymd === selectedDateStr;
-      const dayEvents = allEvents.filter(ev => isEventOnDate(ev, ymd));
+    let weeksHtml = '';
 
+    for (let w = 0; w < 6; w++) {
+      const weekDays = [];
+      for (let c = 0; c < 7; c++) {
+        const d = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + w * 7 + c);
+        weekDays.push({
+          col: c + 1,
+          ymd: formatDateYmd(d),
+          dayNum: d.getDate(),
+          isOther: d.getMonth() !== calMonth
+        });
+      }
 
-      const titlesHtml = dayEvents.slice(0, 2).map(ev => {
-        const cls = getEventColorClass(ev.Members);
-        const timePrefix = ev.Time ? `${ev.Time} ` : '';
-        return `<div class="cal-title-chip ${cls}">${escapeHtml(timePrefix + (ev.Title || ''))}</div>`;
-      }).join('') + (dayEvents.length > 2 ? `<div style="font-size:0.65rem; opacity:0.8; margin-top:1px;">+${dayEvents.length - 2}件</div>` : '');
+      const weekStartYmd = weekDays[0].ymd;
+      const weekEndYmd = weekDays[6].ymd;
 
-      html += `
-        <div class="cal-cell ${isOther ? 'other-month' : ''} ${isToday ? 'today' : ''} ${isSelected ? 'selected' : ''}" onclick="selectCalDate('${ymd}')">
-          <div class="cal-day-num">${d.getDate()}</div>
-          ${titlesHtml}
+      // 背景マス目
+      const bgCellsHtml = weekDays.map(day => {
+        const isToday = day.ymd === todayStr;
+        const isSelected = day.ymd === selectedDateStr;
+        return `<div class="cal-bg-cell ${day.isOther ? 'other-month' : ''} ${isToday ? 'today' : ''} ${isSelected ? 'selected' : ''}"></div>`;
+      }).join('');
+
+      // 日付数字（1行目）
+      const dayHeadersHtml = weekDays.map(day => {
+        const isSelected = day.ymd === selectedDateStr;
+        return `<div class="cal-day-header ${day.isOther ? 'other-month' : ''} ${isSelected ? 'selected' : ''}" style="grid-column:${day.col}; grid-row:1;" onclick="selectCalDate('${day.ymd}')">${day.dayNum}</div>`;
+      }).join('');
+
+      // この週にかかる予定を抽出し、重ならないよう段（レーン）割り当て
+      const weekEvents = allEvents
+        .filter(ev => {
+          const evStart = String(ev.Date || '').slice(0, 10);
+          const evEnd = String(ev.EndDate || ev.Date || '').slice(0, 10);
+          return evStart && evEnd && evStart <= weekEndYmd && evEnd >= weekStartYmd;
+        })
+        .map(ev => {
+          const evStart = String(ev.Date || '').slice(0, 10);
+          const evEnd = String(ev.EndDate || ev.Date || '').slice(0, 10);
+          const clippedStart = evStart < weekStartYmd ? weekStartYmd : evStart;
+          const clippedEnd = evEnd > weekEndYmd ? weekEndYmd : evEnd;
+          const startCol = weekDays.findIndex(d => d.ymd === clippedStart) + 1;
+          const endCol = weekDays.findIndex(d => d.ymd === clippedEnd) + 1;
+          return {
+            ev,
+            startCol: startCol > 0 ? startCol : 1,
+            endCol: endCol > 0 ? endCol : 7,
+            contLeft: evStart < weekStartYmd,
+            contRight: evEnd > weekEndYmd
+          };
+        })
+        .sort((a, b) => (a.startCol - b.startCol) || ((b.endCol - b.startCol) - (a.endCol - a.startCol)));
+
+      const laneEndCols = []; // 各段の最後の使用列
+      const barsHtml = weekEvents.map(item => {
+        let laneIdx = laneEndCols.findIndex(lastCol => lastCol < item.startCol);
+        if (laneIdx === -1) {
+          laneIdx = laneEndCols.length;
+          laneEndCols.push(item.endCol);
+        } else {
+          laneEndCols[laneIdx] = item.endCol;
+        }
+
+        const gridRow = laneIdx + 2; // 1行目は日付なので予定は2行目以降
+        const cls = getEventColorClass(item.ev.Members);
+        const contCls = `${item.contLeft ? 'cont-left' : ''} ${item.contRight ? 'cont-right' : ''}`;
+        const timePrefix = item.ev.Time && !item.contLeft ? `${item.ev.Time} ` : '';
+        const label = item.contLeft ? `↳ ${item.ev.Title || ''}` : `${timePrefix}${item.ev.Title || ''}`;
+        const clickYmd = weekDays[item.startCol - 1].ymd;
+
+        return `<div class="cal-span-bar ${cls} ${contCls}" style="grid-column:${item.startCol} / ${item.endCol + 1}; grid-row:${gridRow};" onclick="selectCalDate('${clickYmd}')">${escapeHtml(label)}</div>`;
+      }).join('');
+
+      weeksHtml += `
+        <div class="cal-week-row">
+          <div class="cal-bg-grid">${bgCellsHtml}</div>
+          <div class="cal-fg-grid">${dayHeadersHtml}${barsHtml}</div>
         </div>
       `;
-
     }
-    grid.innerHTML = html;
 
-    // 凡例
+    weeksEl.innerHTML = weeksHtml;
+
     const u0 = registeredUsers[0] || '自分';
     const u1 = registeredUsers[1] || '相手';
     document.getElementById('calLegend').innerHTML = `
