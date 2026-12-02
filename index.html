@@ -353,20 +353,30 @@
       <div class="card">
         <h2>
           <span>📷 思い出アルバム</span>
-          <button type="button" class="btn-sub" style="background:#0066cc;" onclick="toggleDirectPhotoForm()">＋ 写真を追加</button>
+          <div style="display:flex; gap:6px;">
+            <button type="button" class="btn-sub" id="syncDriveBtn" style="background:#0ea5e9;" onclick="syncPhotosFromDrive()">🔄 Drive同期</button>
+            <button type="button" class="btn-sub" style="background:#0066cc;" onclick="toggleDirectPhotoForm()">＋ 写真を追加</button>
+          </div>
         </h2>
         <div id="directPhotoForm" class="toggle-box" style="display:none; margin-bottom:12px;">
+          <label class="field-label">カレンダーの予定から選ぶ（任意・新しい順）</label>
+          <select id="directPhotoEventSelect" onchange="onDirectPhotoEventChange()"></select>
+
           <label class="field-label">日付</label>
           <input type="date" id="directPhotoDate">
+
           <label class="field-label">タイトル / 場所（任意）</label>
           <input type="text" id="directPhotoTitle" placeholder="例: 熱海旅行、ランチ">
+
           <label class="field-label">写真を選択（複数枚OK）</label>
           <input type="file" id="directPhotoFiles" accept="image/*" multiple style="margin:6px 0 10px;">
+
           <button type="button" class="btn-green" id="directPhotoUploadBtn" onclick="uploadDirectPhotos()">アップロード</button>
         </div>
         <div id="photoGallery"></div>
       </div>
     </div>
+
 
     <!-- 右下固定 Gemini AIチャットボタン -->
     <button type="button" class="gemini-fab" aria-label="AIチャットを開く" onclick="openChatPanel()">
@@ -1406,13 +1416,44 @@
     const isHidden = form.style.display === 'none';
     form.style.display = isHidden ? 'block' : 'none';
     if (isHidden) {
+      populateDirectPhotoEventSelect();
       document.getElementById('directPhotoDate').value = selectedDateStr || formatDateYmd(new Date());
       document.getElementById('directPhotoTitle').value = '';
       document.getElementById('directPhotoFiles').value = '';
     }
   }
 
+  function populateDirectPhotoEventSelect() {
+    const sel = document.getElementById('directPhotoEventSelect');
+    if (!sel) return;
+    // 日付の新しい順（降順）でソート
+    const sortedEvents = [...allEvents].sort((a, b) => {
+      const da = String(a.Date || '').slice(0, 10);
+      const db = String(b.Date || '').slice(0, 10);
+      return db.localeCompare(da);
+    });
+
+    sel.innerHTML = '<option value="">（予定に紐づけず日付を手入力）</option>' +
+      sortedEvents.map(ev => {
+        const startD = String(ev.Date || '').slice(0, 10);
+        const endD = String(ev.EndDate || startD).slice(0, 10);
+        const rangeLabel = (endD && endD !== startD) ? `${startD}〜${endD.slice(5)}` : startD;
+        return `<option value="${escapeHtml(ev.ID)}">${escapeHtml(rangeLabel)} ${escapeHtml(ev.Title || '')}</option>`;
+      }).join('');
+  }
+
+  function onDirectPhotoEventChange() {
+    const evId = document.getElementById('directPhotoEventSelect').value;
+    if (!evId) return;
+    const ev = allEvents.find(e => e.ID === evId);
+    if (!ev) return;
+    const startD = String(ev.Date || '').slice(0, 10);
+    if (startD) document.getElementById('directPhotoDate').value = startD;
+    if (ev.Title) document.getElementById('directPhotoTitle').value = ev.Title;
+  }
+
   async function uploadDirectPhotos() {
+    const eventId = document.getElementById('directPhotoEventSelect')?.value || '';
     const date = document.getElementById('directPhotoDate').value;
     const title = document.getElementById('directPhotoTitle').value.trim();
     const files = [...(document.getElementById('directPhotoFiles').files || [])];
@@ -1433,7 +1474,7 @@
           body: JSON.stringify({
             pass: appPass,
             action: 'uploadPhoto',
-            eventId: '',
+            eventId,
             date,
             title,
             uploader: currentUser,
@@ -1448,6 +1489,35 @@
     } finally {
       btn.disabled = false;
       btn.innerText = 'アップロード';
+    }
+  }
+
+  async function syncPhotosFromDrive() {
+    const btn = document.getElementById('syncDriveBtn');
+    btn.disabled = true;
+    btn.innerText = '同期中...';
+    try {
+      const res = await fetch(GAS_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({
+          pass: appPass,
+          action: 'syncDrivePhotos',
+          uploader: currentUser
+        })
+      });
+      const result = await res.json();
+      if (result.error) {
+        alert(result.error);
+      } else {
+        alert(result.count > 0 ? `Googleドライブから ${result.count}枚 の写真を取り込みました！` : '新しく取り込む写真はありませんでした。');
+        if (result.count > 0) await fetchData();
+      }
+    } catch (err) {
+      alert('Googleドライブとの同期に失敗しました');
+    } finally {
+      btn.disabled = false;
+      btn.innerText = '🔄 Drive同期';
     }
   }
 
