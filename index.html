@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>旅行割り勘・精算アプリ</title>
+  <title>割り勘＆共有カレンダー</title>
   <style>
     * { box-sizing: border-box; }
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 12px; background: #f2f4f8; color: #222; padding-bottom: 96px; }
     .card { background: #fff; padding: 16px; border-radius: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.06); margin-bottom: 14px; }
     h2 { margin: 0 0 12px; font-size: 1.05rem; color: #111; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     label.field-label { display: block; font-size: 0.85rem; font-weight: bold; color: #555; margin-top: 8px; }
-    input[type="text"], input[type="number"], select {
-      width: 100%; padding: 12px; margin: 4px 0 10px; border: 1px solid #d0d7de; border-radius: 8px; font-size: 16px; background: #fff;
+    input[type="text"], input[type="password"], input[type="number"], input[type="date"], input[type="time"], select, textarea {
+      width: 100%; padding: 11px; margin: 4px 0 10px; border: 1px solid #d0d7de; border-radius: 8px; font-size: 16px; background: #fff; font-family: inherit;
     }
     button {
       width: 100%; padding: 13px; margin: 6px 0; border: none; border-radius: 8px; font-size: 15px; font-weight: bold; color: #fff; background: #0066cc; cursor: pointer; touch-action: manipulation;
@@ -25,12 +25,30 @@
     .btn-opt { background: #f0f4f8; color: #0066cc; border: 1.5px solid #0066cc; font-size: 0.9rem; padding: 10px; margin: 8px 0; }
     .btn-sub { width: auto; padding: 6px 12px; font-size: 0.8rem; background: #6c757d; margin: 0; }
 
-    /* 端数丸め切り替えセグメント */
+    /* ログイン画面 */
+    .login-screen { max-width: 400px; margin: 48px auto; }
+    .login-title { text-align: center; font-size: 1.3rem; margin-bottom: 16px; }
+
+    /* トップバー＆タブ */
+    .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding: 0 2px; font-size: 0.85rem; color: #475569; }
+    .logout-link { width: auto; background: transparent; color: #64748b; padding: 4px 8px; margin: 0; font-size: 0.8rem; text-decoration: underline; }
+    .tab-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: #e2e8f0; padding: 4px; border-radius: 10px; margin-bottom: 14px; }
+    .tab-btn { margin: 0; padding: 10px; border-radius: 8px; background: transparent; color: #475569; font-size: 0.95rem; }
+    .tab-btn.active { background: #fff; color: #0066cc; box-shadow: 0 1px 4px rgba(0,0,0,0.1); }
+
+    /* 通貨・為替レート */
+    .amount-row { display: flex; gap: 8px; align-items: center; }
+    .amount-row select { width: 118px; flex-shrink: 0; margin: 4px 0 10px; }
+    .amount-row input { flex: 1; margin: 4px 0 10px; }
+    .rate-box { background: #fffbeb; border: 1px solid #fcd34d; border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; font-size: 0.85rem; }
+    .rate-row { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+    .rate-row input { width: 85px; margin: 0; padding: 6px 8px; font-size: 15px; text-align: right; }
+    .jpy-preview { margin-top: 6px; font-weight: bold; color: #b45309; font-size: 0.9rem; }
+
+    /* 端数丸め・チップ */
     .round-toggle { display: inline-flex; background: #e2e8f0; border-radius: 8px; padding: 3px; }
     .round-btn { width: auto; padding: 5px 10px; margin: 0; font-size: 0.78rem; border-radius: 6px; background: transparent; color: #475569; font-weight: bold; }
     .round-btn.active { background: #0066cc; color: #fff; }
-
-    /* 対象者チップ */
     .checkbox-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 8px 0 14px; }
     .check-chip {
       display: flex; align-items: center; padding: 10px 12px; border: 1.5px solid #d0d7de; border-radius: 8px; background: #fafbfc; cursor: pointer; font-size: 15px; user-select: none;
@@ -38,7 +56,7 @@
     .check-chip input { width: 18px; height: 18px; margin-right: 8px; accent-color: #0066cc; }
     .check-chip:has(input:checked) { border-color: #0066cc; background: #eef6ff; font-weight: bold; }
 
-    /* 品物別オプション */
+    /* 品物別 */
     .itemized-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 12px; margin: 10px 0 14px; }
     .line-item-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; margin-bottom: 10px; }
     .line-item-top { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
@@ -46,14 +64,12 @@
     .line-item-top input[type="number"] { flex: 1; margin: 0; padding: 8px; font-size: 15px; }
     .line-del-btn { width: auto; background: #ff4d4f; padding: 8px 10px; margin: 0; font-size: 0.8rem; }
     .mini-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-    .mini-chip {
-      display: inline-flex; align-items: center; padding: 5px 10px; border: 1px solid #cbd5e1; border-radius: 16px; font-size: 13px; background: #f8fafc; cursor: pointer; user-select: none;
-    }
+    .mini-chip { display: inline-flex; align-items: center; padding: 5px 10px; border: 1px solid #cbd5e1; border-radius: 16px; font-size: 13px; background: #f8fafc; cursor: pointer; user-select: none; }
     .mini-chip input { display: none; }
     .mini-chip:has(input:checked) { background: #0066cc; color: #fff; border-color: #0066cc; font-weight: bold; }
     .tax-note { font-size: 0.8rem; color: #475569; background: #e2e8f0; padding: 8px; border-radius: 6px; margin-top: 6px; }
 
-    /* 精算結果・総出費サマリー・履歴 */
+    /* 精算・サマリー・履歴 */
     .settlement-item { background: #eef6ff; padding: 12px; border-left: 4px solid #0066cc; border-radius: 6px; margin-bottom: 8px; font-size: 0.95rem; }
     .summary-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; margin-top: 6px; }
     .summary-table th, .summary-table td { padding: 8px 6px; border-bottom: 1px solid #eee; text-align: right; }
@@ -62,71 +78,52 @@
     .total-banner { background: #f8fafc; padding: 10px 12px; border-radius: 8px; font-size: 0.95rem; margin-bottom: 8px; border: 1px solid #e2e8f0; }
     .total-banner-main { display: flex; justify-content: space-between; align-items: center; }
     .total-banner-sub { font-size: 0.78rem; color: #64748b; margin-top: 4px; display: flex; justify-content: space-between; }
-
     .history-item { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #eee; padding: 10px 0; font-size: 0.9rem; gap: 8px; }
     .history-item:last-child { border-bottom: none; }
     .history-actions { display: flex; gap: 6px; flex-shrink: 0; }
     .edit-btn { width: auto; background: #0ea5e9; padding: 6px 10px; font-size: 0.8rem; margin: 0; }
     .del-btn { width: auto; background: #ff4d4f; padding: 6px 10px; font-size: 0.8rem; margin: 0; }
-
-    /* アーカイブ履歴 */
     .archive-item { border-bottom: 1px solid #eee; padding: 10px 0; font-size: 0.88rem; color: #475569; }
     .archive-item:last-child { border-bottom: none; }
     .archive-badge { display: inline-block; background: #e2e8f0; color: #475569; font-size: 0.72rem; padding: 2px 7px; border-radius: 10px; margin-bottom: 4px; }
 
-    /* 右下固定 Gemini フローティングボタン */
-    .gemini-fab {
-      position: fixed;
-      right: 18px;
-      bottom: 20px;
-      width: 58px;
-      height: 58px;
-      border-radius: 50%;
-      padding: 0;
-      margin: 0;
-      background: linear-gradient(135deg, #4285f4 0%, #8b5cf6 55%, #ec4899 100%);
-      box-shadow: 0 4px 14px rgba(66, 133, 244, 0.45);
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      z-index: 900;
-      transition: transform 0.15s ease;
+    /* カレンダー */
+    .cal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .cal-nav-btn { width: auto; padding: 6px 14px; margin: 0; background: #e2e8f0; color: #334155; font-size: 0.9rem; }
+    .cal-month-title { font-size: 1.05rem; font-weight: bold; }
+    .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+    .cal-dow { font-size: 0.75rem; font-weight: bold; color: #64748b; padding: 4px 0; }
+    .cal-dow.sun { color: #ef4444; }
+    .cal-dow.sat { color: #3b82f6; }
+    .cal-cell {
+      min-height: 52px; padding: 4px 2px; border-radius: 8px; border: 1px solid #f1f5f9; background: #fff; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
     }
-    .gemini-fab:active { transform: scale(0.92); }
-    .gemini-fab svg { width: 30px; height: 30px; fill: #fff; }
+    .cal-cell.other-month { opacity: 0.35; }
+    .cal-cell.today { border-color: #0066cc; background: #f0f7ff; }
+    .cal-cell.selected { background: #0066cc; color: #fff; border-color: #0066cc; }
+    .cal-day-num { font-size: 0.85rem; font-weight: bold; margin-bottom: 4px; }
+    .cal-dots { display: flex; gap: 3px; flex-wrap: wrap; justify-content: center; }
+    .cal-dot { width: 6px; height: 6px; border-radius: 50%; }
+    .dot-multi { background: #8b5cf6; }
+    .dot-u0 { background: #3b82f6; }
+    .dot-u1 { background: #ec4899; }
+    .cal-cell.selected .cal-dot { border: 1px solid #fff; }
+    .cal-legend { display: flex; gap: 12px; justify-content: center; font-size: 0.75rem; color: #64748b; margin-top: 10px; flex-wrap: wrap; }
+    .cal-legend span { display: inline-flex; align-items: center; gap: 4px; }
+    .event-card { border-left: 4px solid #8b5cf6; background: #f8fafc; padding: 10px 12px; border-radius: 6px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .event-card.u0 { border-left-color: #3b82f6; }
+    .event-card.u1 { border-left-color: #ec4899; }
 
-    /* AIチャットポップアップ */
-    .chat-panel-overlay {
-      position: fixed;
-      inset: 0;
-      background: rgba(15, 23, 42, 0.45);
-      display: none;
-      justify-content: center;
-      align-items: flex-end;
-      padding: 12px;
-      z-index: 950;
+    /* 右下固定 Gemini FAB & チャット */
+    .gemini-fab {
+      position: fixed; right: 18px; bottom: 20px; width: 58px; height: 58px; border-radius: 50%; padding: 0; margin: 0;
+      background: linear-gradient(135deg, #4285f4 0%, #8b5cf6 55%, #ec4899 100%);
+      box-shadow: 0 4px 14px rgba(66, 133, 244, 0.45); display: flex; justify-content: center; align-items: center; z-index: 900;
     }
-    .chat-panel {
-      background: #fff;
-      width: 100%;
-      max-width: 540px;
-      border-radius: 16px;
-      overflow: hidden;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.22);
-      display: flex;
-      flex-direction: column;
-      max-height: 75vh;
-    }
-    .chat-header {
-      background: linear-gradient(135deg, #4285f4 0%, #8b5cf6 100%);
-      color: #fff;
-      padding: 12px 16px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-weight: bold;
-      font-size: 0.95rem;
-    }
+    .gemini-fab svg { width: 30px; height: 30px; fill: #fff; }
+    .chat-panel-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); display: none; justify-content: center; align-items: flex-end; padding: 12px; z-index: 950; }
+    .chat-panel { background: #fff; width: 100%; max-width: 540px; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.22); display: flex; flex-direction: column; max-height: 75vh; }
+    .chat-header { background: linear-gradient(135deg, #4285f4 0%, #8b5cf6 100%); color: #fff; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; font-weight: bold; font-size: 0.95rem; }
     .chat-close-btn { width: auto; background: rgba(255,255,255,0.22); color: #fff; padding: 4px 10px; margin: 0; font-size: 0.85rem; border-radius: 6px; }
     .chat-box { flex: 1; min-height: 220px; max-height: 50vh; overflow-y: auto; background: #f8fafc; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
     .chat-msg { max-width: 85%; padding: 9px 12px; border-radius: 12px; font-size: 0.9rem; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
@@ -136,145 +133,175 @@
     .chat-input-row input { flex: 1; margin: 0; padding: 10px; font-size: 16px; }
     .chat-input-row button { width: auto; margin: 0; padding: 0 16px; flex-shrink: 0; }
 
-    /* 編集モーダル */
+    /* モーダル */
     .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: none; justify-content: center; align-items: center; padding: 16px; z-index: 1000; }
     .modal-content { background: #fff; width: 100%; max-width: 500px; border-radius: 12px; padding: 18px; max-height: 90vh; overflow-y: auto; }
     .modal-actions { display: flex; gap: 8px; margin-top: 12px; }
     .btn-cancel { background: #94a3b8; }
-
     .toggle-box { background: #f8f9fa; padding: 12px; border-radius: 8px; margin-top: 8px; border: 1px solid #e1e4e8; }
     .loading { text-align: center; color: #666; font-size: 0.9rem; padding: 8px; }
-        /* 通貨・為替レート入力欄 */
-    .amount-row { display: flex; gap: 8px; align-items: center; }
-    .amount-row select { width: 115px; flex-shrink: 0; margin: 4px 0 10px; }
-    .amount-row input { flex: 1; margin: 4px 0 10px; }
-    .rate-box { background: #fffbeb; border: 1px solid #fcd34d; border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; font-size: 0.85rem; }
-    .rate-row { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
-    .rate-row input { width: 85px; margin: 0; padding: 6px 8px; font-size: 15px; text-align: right; }
-    .jpy-preview { margin-top: 6px; font-weight: bold; color: #b45309; font-size: 0.9rem; }
-
   </style>
 </head>
 <body>
 
-  <!-- 1. 旅行の選択とメンバー管理 -->
-  <div class="card">
-    <h2>
-      <span>旅行を選択</span>
-      <button class="btn-sub" onclick="toggleTripEditor()">＋ 新規 / メンバー編集</button>
-    </h2>
-    <select id="tripSelect" onchange="onTripChange()"></select>
-
-    <div id="tripEditor" class="toggle-box" style="display:none;">
-      <label class="field-label">旅行名</label>
-      <input type="text" id="editTripName" placeholder="例: 2026年11月 熱海旅行">
-      <label class="field-label">参加メンバー（カンマ区切り）</label>
-      <input type="text" id="editTripMembers" placeholder="例: 勇真,Aさん,Bさん">
-      <button class="btn-green" id="saveTripBtn" onclick="saveTripSettings()">この旅行・メンバーを保存</button>
-    </div>
+  <!-- ===== 初回ログイン画面 ===== -->
+  <div id="loginScreen" class="card login-screen" style="display:none;">
+    <div class="login-title">🔐 アプリにログイン</div>
+    <p style="font-size:0.85rem; color:#64748b; text-align:center; margin-top:0;">
+      1度ログインすると次回からは自動ログインします。
+    </p>
+    <label class="field-label">合言葉</label>
+    <input type="password" id="loginPassInput" placeholder="合言葉を入力">
+    <label class="field-label">あなたの名前</label>
+    <input type="text" id="loginNameInput" placeholder="例: ゆうま">
+    <button id="loginSubmitBtn" onclick="performLogin()">ログイン</button>
   </div>
 
-  <!-- 2. 支払いの記録 -->
-  <div class="card">
-    <h2>支払いを記録</h2>
+  <!-- ===== メインアプリ ===== -->
+  <div id="mainApp" style="display:none;">
+    <div class="top-bar">
+      <span id="loggedInUserLabel">👤 ログイン中</span>
+      <button type="button" class="logout-link" onclick="performLogout()">ログアウト</button>
+    </div>
 
-    <input type="file" id="receiptInput" accept="image/*" style="display:none;" onchange="handleReceiptUpload(event)">
-    <button type="button" class="btn-scan" id="scanBtn" onclick="document.getElementById('receiptInput').click()">
-      📷 レシートから自動入力（カメラ / 写真）
-    </button>
+    <!-- タブ切り替え -->
+    <div class="tab-bar">
+      <button type="button" class="tab-btn active" id="tabBtnSplit" onclick="switchTab('split')">💰 割り勘</button>
+      <button type="button" class="tab-btn" id="tabBtnCalendar" onclick="switchTab('calendar')">📅 カレンダー</button>
+    </div>
 
-    <label class="field-label">支払った人</label>
-    <select id="payerSelect"></select>
+    <!-- ==================== 割り勘タブ ==================== -->
+    <div id="tabSplit">
+      <div class="card">
+        <h2>
+          <span>旅行を選択</span>
+          <button class="btn-sub" onclick="toggleTripEditor()">＋ 新規 / メンバー編集</button>
+        </h2>
+        <select id="tripSelect" onchange="onTripChange()"></select>
+        <div id="tripEditor" class="toggle-box" style="display:none;">
+          <label class="field-label">旅行名</label>
+          <input type="text" id="editTripName" placeholder="例: 2026年11月 フィリピン旅行">
+          <label class="field-label">参加メンバー（カンマ区切り）</label>
+          <input type="text" id="editTripMembers" placeholder="例: ゆうま,あやか">
+          <button class="btn-green" id="saveTripBtn" onclick="saveTripSettings()">この旅行・メンバーを保存</button>
+        </div>
+      </div>
 
-    <label class="field-label">店名 / 全体の内容</label>
-    <input type="text" id="itemInput" placeholder="例: スーパー、居酒屋、レンタカー">
+      <div class="card">
+        <h2>支払いを記録</h2>
+        <input type="file" id="receiptInput" accept="image/*" style="display:none;" onchange="handleReceiptUpload(event)">
+        <button type="button" class="btn-scan" id="scanBtn" onclick="document.getElementById('receiptInput').click()">
+          📷 レシートから自動入力（カメラ / 写真）
+        </button>
+
+        <label class="field-label">支払った人</label>
+        <select id="payerSelect"></select>
+
+        <label class="field-label">店名 / 全体の内容</label>
+        <input type="text" id="itemInput" placeholder="例: スーパー、居酒屋、Grab">
 
         <label class="field-label">支払合計金額</label>
-    <div class="amount-row">
-      <select id="currencySelect" onchange="onCurrencyChange()">
-        <option value="JPY">🇯🇵 円 (JPY)</option>
-        <option value="PHP">🇵🇭 ペソ (PHP)</option>
-      </select>
-      <input type="number" id="amountInput" inputmode="decimal" step="any" placeholder="例: 6000" oninput="updateJpyPreview()">
-    </div>
+        <div class="amount-row">
+          <select id="currencySelect" onchange="onCurrencyChange()">
+            <option value="JPY">🇯🇵 円 (JPY)</option>
+            <option value="PHP">🇵🇭 ペソ (PHP)</option>
+          </select>
+          <input type="number" id="amountInput" inputmode="decimal" step="any" placeholder="例: 6000" oninput="updateJpyPreview()">
+        </div>
 
-    <div id="phpRateBox" class="rate-box" style="display:none;">
-      <div class="rate-row">
-        <span>レート: 1 PHP =</span>
-        <input type="number" id="phpRateInput" inputmode="decimal" step="0.01" value="2.65" oninput="savePhpRate()">
-        <span>円</span>
+        <div id="phpRateBox" class="rate-box" style="display:none;">
+          <div class="rate-row">
+            <span>レート: 1 PHP =</span>
+            <input type="number" id="phpRateInput" inputmode="decimal" step="0.01" value="2.65" oninput="savePhpRate()">
+            <span>円</span>
+          </div>
+          <div id="jpyPreview" class="jpy-preview">換算額: 0円</div>
+        </div>
+
+        <button type="button" class="btn-opt" id="toggleItemizedBtn" onclick="toggleItemizedMode()">
+          📋 品物別に対象者を分ける（オプション）
+        </button>
+
+        <div id="bulkParticipantsSection">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;">
+            <label class="field-label" style="margin:0;">誰の分？（対象者）</label>
+            <button type="button" class="btn-sub" onclick="toggleAllParticipants()">全員選択 / 解除</button>
+          </div>
+          <div id="participantsGrid" class="checkbox-grid"></div>
+        </div>
+
+        <div id="itemizedSection" class="itemized-box" style="display:none;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <strong style="font-size:0.9rem;">品物ごとの対象者</strong>
+            <button type="button" class="btn-sub" style="background:#0066cc;" onclick="addLineItemRow('', '')">＋ 品物を追加</button>
+          </div>
+          <div id="lineItemsContainer"></div>
+          <div class="tax-note">💡 消費税や割引で合計に差額がある場合、各品物の金額比率で自動按分されます。</div>
+        </div>
+
+        <button id="submitBtn" onclick="addExpense()">スプレッドシートに保存</button>
       </div>
-      <div id="jpyPreview" class="jpy-preview">換算額: 0円</div>
+
+      <div class="card">
+        <h2>
+          <span>精算結果（残りの支払い）</span>
+          <div class="round-toggle">
+            <button type="button" class="round-btn active" id="roundBtn1" onclick="setRoundingUnit(1)">1円単位</button>
+            <button type="button" class="round-btn" id="roundBtn100" onclick="setRoundingUnit(100)">100円単位</button>
+          </div>
+        </h2>
+        <div id="settlementList"><div class="loading">読み込み中...</div></div>
+        <button type="button" class="btn-line" onclick="copySettlementForLine()">📋 LINE用に精算結果をコピー</button>
+        <button type="button" class="btn-archive" id="archiveTripBtn" onclick="archiveTripExpenses()">📦 清算完了（アーカイブへ退避）</button>
+      </div>
+
+      <div class="card">
+        <h2>旅行総出費サマリー（累計）</h2>
+        <div id="summaryBox"></div>
+      </div>
+
+      <div class="card">
+        <h2>支払い履歴（未清算）</h2>
+        <div id="historyList"></div>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span id="archiveTitle">📦 支払い履歴アーカイブ（0件）</span>
+          <button type="button" class="btn-sub" id="toggleArchiveBtn" onclick="toggleArchiveList()">開く</button>
+        </h2>
+        <div id="archiveList" style="display:none;"></div>
+      </div>
     </div>
 
+    <!-- ==================== カレンダータブ ==================== -->
+    <div id="tabCalendar" style="display:none;">
+      <div class="card">
+        <div class="cal-header">
+          <button type="button" class="cal-nav-btn" onclick="changeCalMonth(-1)">◀ 前月</button>
+          <span id="calMonthTitle" class="cal-month-title"></span>
+          <button type="button" class="cal-nav-btn" onclick="changeCalMonth(1)">次月 ▶</button>
+        </div>
+        <div class="cal-grid" id="calGrid"></div>
+        <div class="cal-legend" id="calLegend"></div>
+      </div>
 
-    <button type="button" class="btn-opt" id="toggleItemizedBtn" onclick="toggleItemizedMode()">
-      📋 品物別に対象者を分ける（オプション）
+      <div class="card">
+        <h2>
+          <span id="selectedDateTitle">選択日の予定</span>
+          <button type="button" class="btn-sub" style="background:#0066cc;" onclick="openEventModal()">＋ 予定を追加</button>
+        </h2>
+        <div id="dayEventsList"></div>
+      </div>
+    </div>
+
+    <!-- 右下固定 Gemini AIチャットボタン -->
+    <button type="button" class="gemini-fab" aria-label="AIチャットを開く" onclick="openChatPanel()">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 2C12.3 7.2 16.8 11.7 22 12C16.8 12.3 12.3 16.8 12 22C11.7 16.8 7.2 12.3 2 12C7.2 11.7 11.7 7.2 12 2Z"/>
+      </svg>
     </button>
-
-    <div id="bulkParticipantsSection">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;">
-        <label class="field-label" style="margin:0;">誰の分？（対象者）</label>
-        <button type="button" class="btn-sub" onclick="toggleAllParticipants()">全員選択 / 解除</button>
-      </div>
-      <div id="participantsGrid" class="checkbox-grid"></div>
-    </div>
-
-    <div id="itemizedSection" class="itemized-box" style="display:none;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-        <strong style="font-size:0.9rem;">品物ごとの対象者</strong>
-        <button type="button" class="btn-sub" style="background:#0066cc;" onclick="addLineItemRow('', '')">＋ 品物を追加</button>
-      </div>
-      <div id="lineItemsContainer"></div>
-      <div class="tax-note">
-        💡 消費税や割引で合計に差額がある場合、各品物の金額比率で自動按分して合算されます。
-      </div>
-    </div>
-
-    <button id="submitBtn" onclick="addExpense()">スプレッドシートに保存</button>
   </div>
-
-  <!-- 3. 精算結果（未清算分のみ） -->
-  <div class="card">
-    <h2>
-      <span>精算結果（残りの支払い）</span>
-      <div class="round-toggle">
-        <button type="button" class="round-btn active" id="roundBtn1" onclick="setRoundingUnit(1)">1円単位</button>
-        <button type="button" class="round-btn" id="roundBtn100" onclick="setRoundingUnit(100)">100円単位</button>
-      </div>
-    </h2>
-    <div id="settlementList"><div class="loading">読み込み中...</div></div>
-    <button type="button" class="btn-line" onclick="copySettlementForLine()">📋 LINE用に精算結果をコピー</button>
-    <button type="button" class="btn-archive" id="archiveTripBtn" onclick="archiveTripExpenses()">📦 清算完了（アーカイブへ退避）</button>
-  </div>
-
-  <!-- 4. 旅行総出費サマリー（未清算＋アーカイブ合算） -->
-  <div class="card">
-    <h2>旅行総出費サマリー（累計）</h2>
-    <div id="summaryBox"></div>
-  </div>
-
-  <!-- 5. 支払い履歴（未清算） -->
-  <div class="card">
-    <h2>支払い履歴（未清算）</h2>
-    <div id="historyList"></div>
-  </div>
-
-  <!-- 6. 支払い履歴アーカイブ（清算済み） -->
-  <div class="card">
-    <h2>
-      <span id="archiveTitle">📦 支払い履歴アーカイブ（0件）</span>
-      <button type="button" class="btn-sub" id="toggleArchiveBtn" onclick="toggleArchiveList()">開く</button>
-    </h2>
-    <div id="archiveList" style="display:none;"></div>
-  </div>
-
-  <!-- 右下固定 Gemini AIチャット起動ボタン -->
-  <button type="button" class="gemini-fab" aria-label="AIチャットを開く" onclick="openChatPanel()">
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M12 2C12.3 7.2 16.8 11.7 22 12C16.8 12.3 12.3 16.8 12 22C11.7 16.8 7.2 12.3 2 12C7.2 11.7 11.7 7.2 12 2Z"/>
-    </svg>
-  </button>
 
   <!-- AIチャットポップアップ -->
   <div id="chatOverlay" class="chat-panel-overlay" onclick="if(event.target===this) closeChatPanel()">
@@ -284,16 +311,16 @@
         <button type="button" class="chat-close-btn" onclick="closeChatPanel()">✕ 閉じる</button>
       </div>
       <div id="chatBox" class="chat-box">
-        <div class="chat-msg chat-ai">「さっきの居酒屋からBを外して」「コンビニの支払者をAにして」「アーカイブ込みで今いくら使った？」のように話しかけてください。</div>
+        <div class="chat-msg chat-ai">割り勘の修正・集計や、カレンダーの予定追加（「来週の土曜18時にディナーって2人の予定に入れて」など）ができます！</div>
       </div>
       <div class="chat-input-row">
-        <input type="text" id="chatInput" placeholder="修正や質問を入力..." onkeydown="if(event.key==='Enter') sendAiChat()">
+        <input type="text" id="chatInput" placeholder="修正・予定追加・質問を入力..." onkeydown="if(event.key==='Enter') sendAiChat()">
         <button id="chatSendBtn" onclick="sendAiChat()">送信</button>
       </div>
     </div>
   </div>
 
-  <!-- 履歴編集モーダル -->
+  <!-- 割り勘 編集モーダル -->
   <div id="editModal" class="modal-overlay" onclick="if(event.target===this) closeEditModal()">
     <div class="modal-content">
       <h2>支払いを編集</h2>
@@ -313,47 +340,354 @@
     </div>
   </div>
 
+  <!-- カレンダー 予定追加・編集モーダル -->
+  <div id="eventModal" class="modal-overlay" onclick="if(event.target===this) closeEventModal()">
+    <div class="modal-content">
+      <h2 id="eventModalTitle">予定を追加</h2>
+      <input type="hidden" id="editEventId">
+      <label class="field-label">日付</label>
+      <input type="date" id="evDateInput">
+      <label class="field-label">時間（任意）</label>
+      <input type="time" id="evTimeInput">
+      <label class="field-label">タイトル</label>
+      <input type="text" id="evTitleInput" placeholder="例: ディナー、映画、旅行">
+      <label class="field-label">対象者（複数選択可）</label>
+      <div id="evMembersGrid" class="checkbox-grid"></div>
+      <label class="field-label">メモ（任意）</label>
+      <textarea id="evMemoInput" rows="2" placeholder="場所や持ち物など"></textarea>
+      <div class="modal-actions">
+        <button type="button" class="btn-cancel" onclick="closeEventModal()">キャンセル</button>
+        <button type="button" id="saveEventBtn" onclick="saveCalendarEvent()">保存</button>
+      </div>
+    </div>
+  </div>
+
 <script>
   // ★ここにGASのウェブアプリURLを貼り付ける
   const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbygks_2kWVuE7GbKGkqyPgWN58GRceDCJ-Fozp0vJskX5wv2e8xMg5gTTfjtz6kUnLa/exec';
 
   let allRecords = [];
   let allArchives = [];
+  let allEvents = [];
+  let registeredUsers = [];
   let tripMembersMap = {};
   let appPass = '';
+  let currentUser = '';
+  let activeTab = 'split';
   let isItemizedMode = false;
   let roundingUnit = Number(localStorage.getItem('trip_rounding_unit')) || 1;
   let lastRenderedSettlements = [];
   let lastRenderedSummary = [];
   let lastTripTotal = 0;
 
+  // カレンダー状態
+  const nowDate = new Date();
+  let calYear = nowDate.getFullYear();
+  let calMonth = nowDate.getMonth();
+  let selectedDateStr = formatDateYmd(nowDate);
+
   window.onload = () => {
-    appPass = localStorage.getItem('trip_app_pass');
-    if (!appPass) {
-      appPass = prompt('合言葉を入力してください') || '';
-      if (appPass) localStorage.setItem('trip_app_pass', appPass);
-    }
+    appPass = localStorage.getItem('trip_app_pass') || '';
+    currentUser = localStorage.getItem('trip_user_name') || '';
     const savedRate = localStorage.getItem('trip_php_rate');
     if (savedRate) document.getElementById('phpRateInput').value = savedRate;
     updateRoundingButtons();
-    fetchData();
+
+    if (appPass && currentUser) {
+      showMainApp();
+      fetchData();
+    } else {
+      document.getElementById('loginScreen').style.display = 'block';
+    }
   };
 
-
-  function escapeHtml(str) {
-    return String(str).replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+  function formatDateYmd(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
   }
 
+  function escapeHtml(str) {
+    return String(str || '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+  }
+
+  // ===== ログイン・タブ =====
+  async function performLogin() {
+    const pass = document.getElementById('loginPassInput').value.trim();
+    const name = document.getElementById('loginNameInput').value.trim();
+    if (!pass || !name) {
+      alert('合言葉と名前を入力してください');
+      return;
+    }
+
+    const btn = document.getElementById('loginSubmitBtn');
+    btn.disabled = true;
+    btn.innerText = '認証中...';
+
+    try {
+      const res = await fetch(GAS_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({ pass, action: 'login', userName: name })
+      });
+      const result = await res.json();
+      if (result.error === 'Unauthorized') {
+        alert('合言葉が違います');
+        return;
+      }
+      appPass = pass;
+      currentUser = name;
+      localStorage.setItem('trip_app_pass', appPass);
+      localStorage.setItem('trip_user_name', currentUser);
+      showMainApp();
+      await fetchData();
+    } catch (err) {
+      alert('ログイン通信に失敗しました');
+    } finally {
+      btn.disabled = false;
+      btn.innerText = 'ログイン';
+    }
+  }
+
+  function showMainApp() {
+    document.getElementById('loginScreen').style.display = 'none';
+    document.getElementById('mainApp').style.display = 'block';
+    document.getElementById('loggedInUserLabel').innerText = `👤 ${currentUser}`;
+  }
+
+  function performLogout() {
+    if (!confirm('ログアウトしますか？')) return;
+    localStorage.removeItem('trip_app_pass');
+    localStorage.removeItem('trip_user_name');
+    location.reload();
+  }
+
+  function switchTab(tab) {
+    activeTab = tab;
+    document.getElementById('tabSplit').style.display = tab === 'split' ? 'block' : 'none';
+    document.getElementById('tabCalendar').style.display = tab === 'calendar' ? 'block' : 'none';
+    document.getElementById('tabBtnSplit').classList.toggle('active', tab === 'split');
+    document.getElementById('tabBtnCalendar').classList.toggle('active', tab === 'calendar');
+    if (tab === 'calendar') renderCalendar();
+  }
+
+  // ===== データ取得 =====
+  async function fetchData() {
+    try {
+      const res = await fetch(`${GAS_API_URL}?pass=${encodeURIComponent(appPass)}`);
+      const data = await res.json();
+
+      if (data.error === 'Unauthorized') {
+        alert('合言葉が無効です。再ログインしてください。');
+        localStorage.removeItem('trip_app_pass');
+        location.reload();
+        return;
+      }
+
+      allRecords = Array.isArray(data.records) ? data.records : [];
+      allArchives = Array.isArray(data.archives) ? data.archives : [];
+      allEvents = Array.isArray(data.events) ? data.events : [];
+      registeredUsers = Array.isArray(data.users) ? data.users : [];
+      if (currentUser && !registeredUsers.includes(currentUser)) registeredUsers.push(currentUser);
+      tripMembersMap = data.trips || {};
+
+      [...allRecords, ...allArchives].forEach(r => {
+        if (r.TripName && !tripMembersMap[r.TripName]) {
+          const inferred = new Set([r.Payer, ...String(r.Participants).split(',')].map(s => s.trim()).filter(Boolean));
+          tripMembersMap[r.TripName] = [...inferred];
+        }
+      });
+
+      updateTripDropdown();
+      onTripChange();
+      renderCalendar();
+    } catch (err) {
+      document.getElementById('settlementList').innerText = 'データの取得に失敗しました。';
+    }
+  }
+
+  // ===== カレンダー描画・操作 =====
+  function changeCalMonth(diff) {
+    calMonth += diff;
+    if (calMonth < 0) { calMonth = 11; calYear--; }
+    if (calMonth > 11) { calMonth = 0; calYear++; }
+    renderCalendar();
+  }
+
+  function getEventColorClass(membersStr) {
+    const arr = String(membersStr || '').split(',').map(s => s.trim()).filter(Boolean);
+    if (arr.length >= 2) return 'multi';
+    if (arr.length === 1 && registeredUsers.length > 1 && arr[0] === registeredUsers[1]) return 'u1';
+    return 'u0';
+  }
+
+  function renderCalendar() {
+    document.getElementById('calMonthTitle').innerText = `${calYear}年 ${calMonth + 1}月`;
+    const grid = document.getElementById('calGrid');
+    const dows = ['日', '月', '火', '水', '木', '金', '土'];
+    let html = dows.map((d, idx) => `<div class="cal-dow ${idx === 0 ? 'sun' : idx === 6 ? 'sat' : ''}">${d}</div>`).join('');
+
+    const firstDay = new Date(calYear, calMonth, 1);
+    const startOffset = firstDay.getDay();
+    const startDate = new Date(calYear, calMonth, 1 - startOffset);
+    const todayStr = formatDateYmd(new Date());
+
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + i);
+      const ymd = formatDateYmd(d);
+      const isOther = d.getMonth() !== calMonth;
+      const isToday = ymd === todayStr;
+      const isSelected = ymd === selectedDateStr;
+      const dayEvents = allEvents.filter(ev => String(ev.Date).startsWith(ymd));
+
+      const dotsHtml = dayEvents.slice(0, 4).map(ev => {
+        const cls = getEventColorClass(ev.Members);
+        return `<span class="cal-dot dot-${cls}"></span>`;
+      }).join('');
+
+      html += `
+        <div class="cal-cell ${isOther ? 'other-month' : ''} ${isToday ? 'today' : ''} ${isSelected ? 'selected' : ''}" onclick="selectCalDate('${ymd}')">
+          <div class="cal-day-num">${d.getDate()}</div>
+          <div class="cal-dots">${dotsHtml}</div>
+        </div>
+      `;
+    }
+    grid.innerHTML = html;
+
+    // 凡例
+    const u0 = registeredUsers[0] || '自分';
+    const u1 = registeredUsers[1] || '相手';
+    document.getElementById('calLegend').innerHTML = `
+      <span><i class="cal-dot dot-u0" style="display:inline-block;"></i>${escapeHtml(u0)}</span>
+      <span><i class="cal-dot dot-u1" style="display:inline-block;"></i>${escapeHtml(u1)}</span>
+      <span><i class="cal-dot dot-multi" style="display:inline-block;"></i>2人・複数人</span>
+    `;
+
+    renderSelectedDayEvents();
+  }
+
+  function selectCalDate(ymd) {
+    selectedDateStr = ymd;
+    renderCalendar();
+  }
+
+  function renderSelectedDayEvents() {
+    document.getElementById('selectedDateTitle').innerText = `${selectedDateStr} の予定`;
+    const list = document.getElementById('dayEventsList');
+    const dayEvents = allEvents
+      .filter(ev => String(ev.Date).startsWith(selectedDateStr))
+      .sort((a, b) => String(a.Time || '').localeCompare(String(b.Time || '')));
+
+    if (dayEvents.length === 0) {
+      list.innerHTML = '<p style="color:#666; font-size:0.9rem;">予定はありません</p>';
+      return;
+    }
+
+    list.innerHTML = dayEvents.map(ev => {
+      const cls = getEventColorClass(ev.Members);
+      return `
+        <div class="event-card ${cls}">
+          <div>
+            <strong>${ev.Time ? escapeHtml(ev.Time) + ' ' : ''}${escapeHtml(ev.Title)}</strong><br>
+            <small style="color:#475569;">対象: ${escapeHtml(ev.Members || '未指定')}${ev.Memo ? ' ／ ' + escapeHtml(ev.Memo) : ''}</small>
+          </div>
+          <div class="history-actions">
+            <button class="edit-btn" onclick="openEventModal('${escapeHtml(ev.ID)}')">編集</button>
+            <button class="del-btn" onclick="deleteCalendarEvent('${escapeHtml(ev.ID)}')">削除</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function openEventModal(id = '') {
+    const ev = id ? allEvents.find(e => e.ID === id) : null;
+    document.getElementById('eventModalTitle').innerText = ev ? '予定を編集' : '予定を追加';
+    document.getElementById('editEventId').value = ev ? ev.ID : '';
+    document.getElementById('evDateInput').value = ev ? String(ev.Date).slice(0, 10) : selectedDateStr;
+    document.getElementById('evTimeInput').value = ev ? (ev.Time || '') : '';
+    document.getElementById('evTitleInput').value = ev ? (ev.Title || '') : '';
+    document.getElementById('evMemoInput').value = ev ? (ev.Memo || '') : '';
+
+    const selectedMembers = ev
+      ? String(ev.Members || '').split(',').map(s => s.trim()).filter(Boolean)
+      : [...registeredUsers]; // 新規時はデフォルトで全員（2人）選択
+
+    const memberCandidates = [...new Set([...registeredUsers, ...selectedMembers].filter(Boolean))];
+    document.getElementById('evMembersGrid').innerHTML = memberCandidates.map(m => `
+      <label class="check-chip">
+        <input type="checkbox" name="evMember" value="${escapeHtml(m)}" ${selectedMembers.includes(m) ? 'checked' : ''}>
+        <span>${escapeHtml(m)}</span>
+      </label>
+    `).join('');
+
+    document.getElementById('eventModal').style.display = 'flex';
+  }
+
+  function closeEventModal() {
+    document.getElementById('eventModal').style.display = 'none';
+  }
+
+  async function saveCalendarEvent() {
+    const id = document.getElementById('editEventId').value;
+    const date = document.getElementById('evDateInput').value;
+    const time = document.getElementById('evTimeInput').value;
+    const title = document.getElementById('evTitleInput').value.trim();
+    const memo = document.getElementById('evMemoInput').value.trim();
+    const members = [...document.querySelectorAll('input[name="evMember"]:checked')].map(b => b.value).join(',');
+
+    if (!date || !title) {
+      alert('日付とタイトルを入力してください');
+      return;
+    }
+
+    const btn = document.getElementById('saveEventBtn');
+    btn.disabled = true;
+    btn.innerText = '保存中...';
+
+    try {
+      await fetch(GAS_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({
+          pass: appPass,
+          action: id ? 'editEvent' : 'addEvent',
+          id, date, time, title, members: members || currentUser, memo
+        })
+      });
+      selectedDateStr = date;
+      closeEventModal();
+      await fetchData();
+    } catch (err) {
+      alert('予定の保存に失敗しました');
+    } finally {
+      btn.disabled = false;
+      btn.innerText = '保存';
+    }
+  }
+
+  async function deleteCalendarEvent(id) {
+    if (!confirm('この予定を削除しますか？')) return;
+    try {
+      await fetch(GAS_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({ pass: appPass, action: 'deleteEvent', id })
+      });
+      await fetchData();
+    } catch (err) {
+      alert('削除に失敗しました');
+    }
+  }
+
+  // ===== 割り勘・通貨・レシート・UIヘルパー =====
   function openChatPanel() {
     document.getElementById('chatOverlay').style.display = 'flex';
     const box = document.getElementById('chatBox');
     box.scrollTop = box.scrollHeight;
   }
-
-  function closeChatPanel() {
-    document.getElementById('chatOverlay').style.display = 'none';
-  }
-
+  function closeChatPanel() { document.getElementById('chatOverlay').style.display = 'none'; }
   function toggleArchiveList() {
     const list = document.getElementById('archiveList');
     const btn = document.getElementById('toggleArchiveBtn');
@@ -361,65 +695,63 @@
     list.style.display = isHidden ? 'block' : 'none';
     btn.innerText = isHidden ? '閉じる' : '開く';
   }
-
   function setRoundingUnit(unit) {
     roundingUnit = unit;
     localStorage.setItem('trip_rounding_unit', unit);
     updateRoundingButtons();
     renderCurrentTrip();
   }
-
   function updateRoundingButtons() {
     document.getElementById('roundBtn1').classList.toggle('active', roundingUnit === 1);
     document.getElementById('roundBtn100').classList.toggle('active', roundingUnit === 100);
   }
-
+  function onCurrencyChange() {
+    const currency = document.getElementById('currencySelect').value;
+    document.getElementById('phpRateBox').style.display = currency === 'PHP' ? 'block' : 'none';
+    updateJpyPreview();
+  }
+  function savePhpRate() {
+    const rate = document.getElementById('phpRateInput').value;
+    if (rate) localStorage.setItem('trip_php_rate', rate);
+    updateJpyPreview();
+  }
+  function updateJpyPreview() {
+    if (document.getElementById('currencySelect').value !== 'PHP') return;
+    const raw = Number(document.getElementById('amountInput').value) || 0;
+    const rate = Number(document.getElementById('phpRateInput').value) || 2.65;
+    document.getElementById('jpyPreview').innerText = `換算額: 約 ${Math.round(raw * rate).toLocaleString()}円（保存時は日本円で記録）`;
+  }
   function toggleItemizedMode(forceState) {
     isItemizedMode = typeof forceState === 'boolean' ? forceState : !isItemizedMode;
     document.getElementById('bulkParticipantsSection').style.display = isItemizedMode ? 'none' : 'block';
     document.getElementById('itemizedSection').style.display = isItemizedMode ? 'block' : 'none';
-    document.getElementById('toggleItemizedBtn').innerText = isItemizedMode
-      ? '👥 全体まとめて割り勘に戻す'
-      : '📋 品物別に対象者を分ける（オプション）';
-
-    if (isItemizedMode && document.getElementById('lineItemsContainer').children.length === 0) {
-      addLineItemRow('', '');
-    }
+    document.getElementById('toggleItemizedBtn').innerText = isItemizedMode ? '👥 全体まとめて割り勘に戻す' : '📋 品物別に対象者を分ける（オプション）';
+    if (isItemizedMode && document.getElementById('lineItemsContainer').children.length === 0) addLineItemRow('', '');
   }
-
   function addLineItemRow(name = '', price = '') {
     const tripName = document.getElementById('tripSelect').value;
-    const members = tripMembersMap[tripName] || [];
-    const container = document.getElementById('lineItemsContainer');
-
+    const members = tripMembersMap[tripName] || registeredUsers;
     const row = document.createElement('div');
     row.className = 'line-item-card';
     row.innerHTML = `
       <div class="line-item-top">
         <input type="text" class="li-name" placeholder="品名" value="${escapeHtml(name)}">
-        <input type="number" class="li-price" inputmode="numeric" placeholder="金額" value="${price}">
+        <input type="number" class="li-price" inputmode="decimal" step="any" placeholder="金額" value="${price}">
         <button type="button" class="line-del-btn" onclick="this.closest('.line-item-card').remove()">✕</button>
       </div>
       <div class="mini-chips">
-        ${members.map(m => `
-          <label class="mini-chip">
-            <input type="checkbox" value="${escapeHtml(m)}" checked>
-            <span>${escapeHtml(m)}</span>
-          </label>
-        `).join('')}
+        ${members.map(m => `<label class="mini-chip"><input type="checkbox" value="${escapeHtml(m)}" checked><span>${escapeHtml(m)}</span></label>`).join('')}
       </div>
     `;
-    container.appendChild(row);
+    document.getElementById('lineItemsContainer').appendChild(row);
   }
 
-    async function handleReceiptUpload(event) {
+  async function handleReceiptUpload(event) {
     const file = event.target.files[0];
     if (!file) return;
-
     const scanBtn = document.getElementById('scanBtn');
     scanBtn.disabled = true;
     scanBtn.innerText = '⏳ レシートと明細を解析中...';
-
     try {
       const base64Data = await resizeImageToBase64(file, 900);
       const res = await fetch(GAS_API_URL, {
@@ -428,18 +760,13 @@
         body: JSON.stringify({ pass: appPass, action: 'scanReceipt', imageBase64: base64Data })
       });
       const result = await res.json();
-
       if (result.error) {
         alert(result.error);
       } else {
         if (result.item) document.getElementById('itemInput').value = result.item;
         if (result.amount) document.getElementById('amountInput').value = result.amount;
-
-        // 通貨の自動切り替え（PHPならペソモードにする）
-        const curSel = document.getElementById('currencySelect');
-        curSel.value = (result.currency === 'PHP') ? 'PHP' : 'JPY';
+        document.getElementById('currencySelect').value = (result.currency === 'PHP') ? 'PHP' : 'JPY';
         onCurrencyChange();
-
         if (Array.isArray(result.items) && result.items.length > 0) {
           document.getElementById('lineItemsContainer').innerHTML = '';
           result.items.forEach(it => addLineItemRow(it.name || '', it.price || ''));
@@ -454,7 +781,6 @@
     }
   }
 
-
   function resizeImageToBase64(file, maxSide) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -467,8 +793,7 @@
             else { w = Math.round(w * maxSide / h); h = maxSide; }
           }
           const canvas = document.createElement('canvas');
-          canvas.width = w;
-          canvas.height = h;
+          canvas.width = w; canvas.height = h;
           canvas.getContext('2d').drawImage(img, 0, 0, w, h);
           resolve(canvas.toDataURL('image/jpeg', 0.82).split(',')[1]);
         };
@@ -480,47 +805,10 @@
     });
   }
 
-  async function fetchData() {
-    try {
-      const res = await fetch(`${GAS_API_URL}?pass=${encodeURIComponent(appPass)}`);
-      const data = await res.json();
-
-      if (data.error === 'Unauthorized') {
-        alert('合言葉が違います。もう一度入力してください。');
-        localStorage.removeItem('trip_app_pass');
-        location.reload();
-        return;
-      }
-
-      if (!data.records || !Array.isArray(data.records)) {
-        document.getElementById('settlementList').innerText = 'シート構成を確認してください（Expenses と Trips シートが必要です）';
-        return;
-      }
-
-      allRecords = data.records;
-      allArchives = Array.isArray(data.archives) ? data.archives : [];
-      tripMembersMap = data.trips || {};
-
-      // 未清算・アーカイブのどちらかにしかない旅行名も補完
-      [...allRecords, ...allArchives].forEach(r => {
-        if (r.TripName && !tripMembersMap[r.TripName]) {
-          const inferred = new Set([r.Payer, ...String(r.Participants).split(',')].map(s => s.trim()).filter(Boolean));
-          tripMembersMap[r.TripName] = [...inferred];
-        }
-      });
-
-      updateTripDropdown();
-      onTripChange();
-    } catch (err) {
-      document.getElementById('settlementList').innerText = 'データの取得に失敗しました。URLや通信を確認してください。';
-    }
-  }
-
   function updateTripDropdown() {
     const select = document.getElementById('tripSelect');
     const currentVal = select.value;
     const tripNames = Object.keys(tripMembersMap);
-
     if (tripNames.length === 0) {
       select.innerHTML = '<option value="">（上のボタンから旅行を作成してください）</option>';
       document.getElementById('tripEditor').style.display = 'block';
@@ -537,67 +825,44 @@
     if (isHidden) {
       const currentTrip = document.getElementById('tripSelect').value;
       document.getElementById('editTripName').value = currentTrip;
-      document.getElementById('editTripMembers').value = (tripMembersMap[currentTrip] || []).join(',');
+      document.getElementById('editTripMembers').value = (tripMembersMap[currentTrip] || registeredUsers).join(',');
     }
   }
 
   async function saveTripSettings() {
     const tripName = document.getElementById('editTripName').value.trim();
-    const membersRaw = document.getElementById('editTripMembers').value.trim();
-    const members = membersRaw.split(/[,、]/).map(s => s.trim()).filter(Boolean);
-
-    if (!tripName || members.length === 0) {
-      alert('旅行名と参加メンバー（1人以上）を入力してください');
-      return;
-    }
-
+    const members = document.getElementById('editTripMembers').value.trim().split(/[,、]/).map(s => s.trim()).filter(Boolean);
+    if (!tripName || members.length === 0) { alert('旅行名と参加メンバーを入力してください'); return; }
     const btn = document.getElementById('saveTripBtn');
-    btn.disabled = true;
-    btn.innerText = '保存中...';
-
+    btn.disabled = true; btn.innerText = '保存中...';
     try {
       await fetch(GAS_API_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain' },
+        method: 'POST', headers: { 'Content-Type': 'text/plain' },
         body: JSON.stringify({ pass: appPass, action: 'saveTrip', tripName, members: members.join(',') })
       });
-
       tripMembersMap[tripName] = members;
       updateTripDropdown();
       document.getElementById('tripSelect').value = tripName;
       document.getElementById('tripEditor').style.display = 'none';
       onTripChange();
-    } catch (e) {
-      alert('旅行設定の保存に失敗しました');
-    } finally {
-      btn.disabled = false;
-      btn.innerText = 'この旅行・メンバーを保存';
-    }
+    } catch (e) { alert('旅行設定の保存に失敗しました'); }
+    finally { btn.disabled = false; btn.innerText = 'この旅行・メンバーを保存'; }
   }
 
   function onTripChange() {
     const tripName = document.getElementById('tripSelect').value;
     const members = tripMembersMap[tripName] || [];
-
-    document.getElementById('editTripName').value = tripName;
-    document.getElementById('editTripMembers').value = members.join(',');
-
     const payerSelect = document.getElementById('payerSelect');
     payerSelect.innerHTML = members.length
       ? members.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('')
       : '<option value="">先にメンバーを登録してください</option>';
+    if (members.includes(currentUser)) payerSelect.value = currentUser;
 
-    const grid = document.getElementById('participantsGrid');
-    grid.innerHTML = members.map(m => `
-      <label class="check-chip">
-        <input type="checkbox" name="participant" value="${escapeHtml(m)}" checked>
-        <span>${escapeHtml(m)}</span>
-      </label>
+    document.getElementById('participantsGrid').innerHTML = members.map(m => `
+      <label class="check-chip"><input type="checkbox" name="participant" value="${escapeHtml(m)}" checked><span>${escapeHtml(m)}</span></label>
     `).join('');
-
     document.getElementById('lineItemsContainer').innerHTML = '';
     if (isItemizedMode) addLineItemRow('', '');
-
     renderCurrentTrip();
   }
 
@@ -616,26 +881,15 @@
     const rate = currency === 'PHP' ? (Number(document.getElementById('phpRateInput').value) || 2.65) : 1;
     const totalAmountJpy = Math.round(rawTotalAmount * rate);
 
-    if (!tripName || !payer) {
-      alert('先に「＋ 新規 / メンバー編集」から旅行とメンバーを登録してください');
-      return;
-    }
-
+    if (!tripName || !payer) { alert('先に旅行とメンバーを登録してください'); return; }
     const payloadsToSend = [];
     const today = new Date().toLocaleDateString('ja-JP');
 
     if (!isItemizedMode) {
-      const checkedBoxes = [...document.querySelectorAll('input[name="participant"]:checked')];
-      const participants = checkedBoxes.map(b => b.value).join(',');
-      if (!baseItem || !rawTotalAmount || !participants) {
-        alert('内容・金額・対象者（1人以上）を入力してください');
-        return;
-      }
+      const participants = [...document.querySelectorAll('input[name="participant"]:checked')].map(b => b.value).join(',');
+      if (!baseItem || !rawTotalAmount || !participants) { alert('内容・金額・対象者を入力してください'); return; }
       const itemLabel = currency === 'PHP' ? `${baseItem} (${rawTotalAmount.toLocaleString()} PHP)` : baseItem;
-      payloadsToSend.push({
-        pass: appPass, action: 'add', tripName, date: today,
-        payer, item: itemLabel, amount: totalAmountJpy, participants
-      });
+      payloadsToSend.push({ pass: appPass, action: 'add', tripName, date: today, payer, item: itemLabel, amount: totalAmountJpy, participants });
     } else {
       const cards = [...document.querySelectorAll('.line-item-card')];
       const lineItems = [];
@@ -643,58 +897,29 @@
         const name = card.querySelector('.li-name').value.trim() || '品物';
         const price = Number(card.querySelector('.li-price').value);
         const targets = [...card.querySelectorAll('input[type="checkbox"]:checked')].map(c => c.value);
-        if (!price || targets.length === 0) {
-          alert('すべての品物に「金額」と「1人以上の対象者」を設定してください（不要な行は✕で削除）');
-          return;
-        }
+        if (!price || targets.length === 0) { alert('すべての品物に金額と対象者を設定してください'); return; }
         lineItems.push({ name, price, targets });
       }
-
-      if (lineItems.length === 0) {
-        alert('品物を1つ以上追加してください');
-        return;
-      }
-
+      if (lineItems.length === 0) { alert('品物を1つ以上追加してください'); return; }
       const rawSum = lineItems.reduce((sum, it) => sum + it.price, 0);
       const targetTotalJpy = rawTotalAmount > 0 ? totalAmountJpy : Math.round(rawSum * rate);
       const ratio = rawSum > 0 ? (targetTotalJpy / rawSum) : rate;
-
       let allocatedSum = 0;
       lineItems.forEach((it, idx) => {
-        let adjustedPriceJpy;
-        if (idx === lineItems.length - 1) {
-          adjustedPriceJpy = Math.round(targetTotalJpy - allocatedSum);
-        } else {
-          adjustedPriceJpy = Math.round(it.price * ratio);
-          allocatedSum += adjustedPriceJpy;
-        }
+        const adjustedPriceJpy = (idx === lineItems.length - 1) ? Math.round(targetTotalJpy - allocatedSum) : Math.round(it.price * ratio);
+        if (idx < lineItems.length - 1) allocatedSum += adjustedPriceJpy;
         const phpNote = currency === 'PHP' ? ` ${it.price}PHP` : '';
         const label = baseItem ? `${baseItem}（${it.name}${phpNote}）` : `${it.name}${phpNote}`;
-        payloadsToSend.push({
-          pass: appPass, action: 'add', tripName, date: today,
-          payer, item: label, amount: adjustedPriceJpy, participants: it.targets.join(',')
-        });
+        payloadsToSend.push({ pass: appPass, action: 'add', tripName, date: today, payer, item: label, amount: adjustedPriceJpy, participants: it.targets.join(',') });
       });
     }
 
     const btn = document.getElementById('submitBtn');
-    btn.disabled = true;
-    btn.innerText = `保存中... (${payloadsToSend.length}件)`;
-
+    btn.disabled = true; btn.innerText = `保存中... (${payloadsToSend.length}件)`;
     try {
       for (const payload of payloadsToSend) {
-        const res = await fetch(GAS_API_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain' },
-          body: JSON.stringify(payload)
-        });
-        const result = await res.json();
-        if (result.error === 'Unauthorized') {
-          alert('合言葉が違います');
-          return;
-        }
+        await fetch(GAS_API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(payload) });
       }
-
       document.getElementById('itemInput').value = '';
       document.getElementById('amountInput').value = '';
       document.getElementById('lineItemsContainer').innerHTML = '';
@@ -702,47 +927,28 @@
       if (isItemizedMode) toggleItemizedMode(false);
       document.querySelectorAll('input[name="participant"]').forEach(b => b.checked = true);
       await fetchData();
-    } catch (err) {
-      alert('保存に失敗しました');
-    } finally {
-      btn.disabled = false;
-      btn.innerText = 'スプレッドシートに保存';
-    }
+    } catch (err) { alert('保存に失敗しました'); }
+    finally { btn.disabled = false; btn.innerText = 'スプレッドシートに保存'; }
   }
 
-
-  // ===== 支払い履歴の編集 =====
   function openEditModal(id) {
     const rec = allRecords.find(r => r.ID === id);
     if (!rec) return;
-
     const tripName = document.getElementById('tripSelect').value;
-    const baseMembers = tripMembersMap[tripName] || [];
     const currentTargets = String(rec.Participants).split(',').map(s => s.trim()).filter(Boolean);
-    const allMembers = [...new Set([...baseMembers, rec.Payer, ...currentTargets].filter(Boolean))];
-
+    const allMembers = [...new Set([...(tripMembersMap[tripName] || []), rec.Payer, ...currentTargets].filter(Boolean))];
     document.getElementById('editRecordId').value = rec.ID;
     document.getElementById('editItemInput').value = rec.Item;
     document.getElementById('editAmountInput').value = rec.Amount;
-
     const payerSel = document.getElementById('editPayerSelect');
     payerSel.innerHTML = allMembers.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('');
     payerSel.value = rec.Payer;
-
-    const grid = document.getElementById('editParticipantsGrid');
-    grid.innerHTML = allMembers.map(m => `
-      <label class="check-chip">
-        <input type="checkbox" name="editParticipant" value="${escapeHtml(m)}" ${currentTargets.includes(m) ? 'checked' : ''}>
-        <span>${escapeHtml(m)}</span>
-      </label>
+    document.getElementById('editParticipantsGrid').innerHTML = allMembers.map(m => `
+      <label class="check-chip"><input type="checkbox" name="editParticipant" value="${escapeHtml(m)}" ${currentTargets.includes(m) ? 'checked' : ''}><span>${escapeHtml(m)}</span></label>
     `).join('');
-
     document.getElementById('editModal').style.display = 'flex';
   }
-
-  function closeEditModal() {
-    document.getElementById('editModal').style.display = 'none';
-  }
+  function closeEditModal() { document.getElementById('editModal').style.display = 'none'; }
 
   async function saveEditedExpense() {
     const id = document.getElementById('editRecordId').value;
@@ -750,128 +956,50 @@
     const item = document.getElementById('editItemInput').value.trim();
     const amount = Number(document.getElementById('editAmountInput').value);
     const participants = [...document.querySelectorAll('input[name="editParticipant"]:checked')].map(b => b.value).join(',');
-
-    if (!item || !amount || !participants) {
-      alert('内容・金額・対象者（1人以上）を入力してください');
-      return;
-    }
-
+    if (!item || !amount || !participants) { alert('内容・金額・対象者を入力してください'); return; }
     const btn = document.getElementById('saveEditBtn');
-    btn.disabled = true;
-    btn.innerText = '更新中...';
-
+    btn.disabled = true; btn.innerText = '更新中...';
     try {
-      const res = await fetch(GAS_API_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain' },
-        body: JSON.stringify({ pass: appPass, action: 'edit', id, payer, item, amount, participants })
-      });
-      const result = await res.json();
-      if (result.error) {
-        alert(result.error);
-      } else {
-        closeEditModal();
-        await fetchData();
-      }
-    } catch (err) {
-      alert('更新に失敗しました');
-    } finally {
-      btn.disabled = false;
-      btn.innerText = '変更を保存';
-    }
+      await fetch(GAS_API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ pass: appPass, action: 'edit', id, payer, item, amount, participants }) });
+      closeEditModal();
+      await fetchData();
+    } catch (err) { alert('更新に失敗しました'); }
+    finally { btn.disabled = false; btn.innerText = '変更を保存'; }
   }
 
   async function deleteExpense(id) {
     if (!confirm('この記録を削除しますか？')) return;
-    try {
-      await fetch(GAS_API_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain' },
-        body: JSON.stringify({ pass: appPass, action: 'delete', id })
-      });
-      await fetchData();
-    } catch (err) {
-      alert('削除に失敗しました');
-    }
+    await fetch(GAS_API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ pass: appPass, action: 'delete', id }) });
+    await fetchData();
   }
 
-  // ===== 清算完了（アーカイブ退避） =====
   async function archiveTripExpenses() {
     const tripName = document.getElementById('tripSelect').value;
-    if (!tripName) return;
-
     const count = allRecords.filter(r => r.TripName === tripName).length;
-    if (count === 0) {
-      alert('アーカイブする未清算の支払い履歴がありません');
-      return;
-    }
-
-    if (!confirm(`「${tripName}」の未清算履歴（${count}件）をアーカイブへ退避して清算完了にしますか？\n（総出費サマリーと最下部のアーカイブ欄には引き続き残ります）`)) {
-      return;
-    }
-
+    if (!tripName || count === 0) { alert('アーカイブする未清算履歴がありません'); return; }
+    if (!confirm(`「${tripName}」の未清算履歴（${count}件）をアーカイブへ退避しますか？`)) return;
     const btn = document.getElementById('archiveTripBtn');
-    btn.disabled = true;
-    btn.innerText = 'アーカイブ中...';
-
+    btn.disabled = true; btn.innerText = 'アーカイブ中...';
     try {
-      await fetch(GAS_API_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain' },
-        body: JSON.stringify({ pass: appPass, action: 'archiveTrip', tripName })
-      });
+      await fetch(GAS_API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ pass: appPass, action: 'archiveTrip', tripName }) });
       await fetchData();
-      alert(`「${tripName}」の履歴をアーカイブへ退避しました！`);
-    } catch (err) {
-      alert('アーカイブ処理に失敗しました');
-    } finally {
-      btn.disabled = false;
-      btn.innerText = '📦 清算完了（アーカイブへ退避）';
-    }
+    } finally { btn.disabled = false; btn.innerText = '📦 清算完了（アーカイブへ退避）'; }
   }
 
-  // ===== LINE共有用コピー =====
   function copySettlementForLine() {
     const tripName = document.getElementById('tripSelect').value;
     if (!tripName) return;
-
     const unitLabel = roundingUnit === 100 ? '（100円単位丸め）' : '';
     let text = `【${tripName} 精算結果${unitLabel}】\n`;
-
-    if (lastRenderedSettlements.length === 0) {
-      text += '残りの精算はありません。\n';
-    } else {
-      lastRenderedSettlements.forEach(s => {
-        text += `・${s.from} → ${s.to}：${s.amount.toLocaleString()}円\n`;
-      });
-    }
-
+    text += lastRenderedSettlements.length ? lastRenderedSettlements.map(s => `・${s.from} → ${s.to}：${s.amount.toLocaleString()}円`).join('\n') + '\n' : '残りの精算はありません。\n';
     if (lastRenderedSummary.length > 0) {
       text += `\n【旅行累計の総出費】（全体合計：${Math.round(lastTripTotal).toLocaleString()}円）\n`;
-      lastRenderedSummary.forEach(u => {
-        text += `・${u.person}：${Math.round(u.share).toLocaleString()}円（立替 ${Math.round(u.paid).toLocaleString()}円）\n`;
-      });
+      text += lastRenderedSummary.map(u => `・${u.person}：${Math.round(u.share).toLocaleString()}円（立替 ${Math.round(u.paid).toLocaleString()}円）`).join('\n');
     }
-
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(() => alert('LINE用の精算結果をコピーしました！'))
-        .catch(() => fallbackCopy(text));
-    } else {
-      fallbackCopy(text);
-    }
+    navigator.clipboard.writeText(text).then(() => alert('LINE用の精算結果をコピーしました！'));
   }
 
-  function fallbackCopy(text) {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand('copy');
-    document.body.removeChild(ta);
-    alert('LINE用の精算結果をコピーしました！');
-  }
-
-  // ===== AIチャット =====
+  // ===== AIチャット（割り勘＋カレンダー両対応） =====
   function appendChatBubble(role, text) {
     const box = document.getElementById('chatBox');
     const div = document.createElement('div');
@@ -884,18 +1012,17 @@
   async function sendAiChat() {
     const input = document.getElementById('chatInput');
     const message = input.value.trim();
-    const tripName = document.getElementById('tripSelect').value;
-    if (!message || !tripName) return;
+    if (!message) return;
 
+    const tripName = document.getElementById('tripSelect').value;
     const sendBtn = document.getElementById('chatSendBtn');
     appendChatBubble('user', message);
     input.value = '';
     sendBtn.disabled = true;
     sendBtn.innerText = '...';
 
-    // 25秒でタイムアウトさせ、固まるのを防ぐ
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 60000);
+    const timeoutId = setTimeout(() => controller.abort(), 25000);
 
     try {
       const res = await fetch(GAS_API_URL, {
@@ -905,29 +1032,26 @@
         body: JSON.stringify({
           pass: appPass,
           action: 'aiChat',
+          activeTab,
+          currentUser,
+          users: registeredUsers,
           tripName,
           members: tripMembersMap[tripName] || [],
-          allRecords: allRecords,
-          allArchives: allArchives,
+          allRecords,
+          allArchives,
+          allEvents,
           message
         })
       });
       const result = await res.json();
-
       if (result.error) {
         appendChatBubble('ai', 'すみません、うまく処理できませんでした。\n（' + result.error + '）');
       } else {
-        appendChatBubble('ai', result.reply || 'わかりませんでした。もう少し具体的に教えてください。');
-        if (result.mutated) {
-          await fetchData();
-        }
+        appendChatBubble('ai', result.reply || 'わかりませんでした。');
+        if (result.mutated) await fetchData();
       }
     } catch (err) {
-      if (err.name === 'AbortError') {
-        appendChatBubble('ai', '応答に時間がかかりすぎたため中断しました。対応できない内容か通信が混み合っている可能性があります。言い方を変えてもう一度お試しください。');
-      } else {
-        appendChatBubble('ai', 'すみません、通信エラーが発生して回答できませんでした。');
-      }
+      appendChatBubble('ai', err.name === 'AbortError' ? '応答に時間がかかりすぎたため中断しました。もう一度お試しください。' : '通信エラーが発生しました。');
     } finally {
       clearTimeout(timeoutId);
       sendBtn.disabled = false;
@@ -935,7 +1059,6 @@
     }
   }
 
-  // ===== 描画処理（精算＝未清算のみ ／ サマリー＝未清算＋アーカイブ） =====
   function renderCurrentTrip() {
     const tripName = document.getElementById('tripSelect').value;
     const records = allRecords.filter(r => r.TripName === tripName);
@@ -943,14 +1066,9 @@
     const combined = [...records, ...archives];
     const members = tripMembersMap[tripName] || [];
 
-    // 1. 未清算の支払い履歴
-    const historyEl = document.getElementById('historyList');
-    historyEl.innerHTML = records.length ? records.map(r => `
+    document.getElementById('historyList').innerHTML = records.length ? records.map(r => `
       <div class="history-item">
-        <div>
-          <strong>${escapeHtml(r.Item)}</strong> (${Number(r.Amount).toLocaleString()}円)<br>
-          <small style="color:#555;">支払: ${escapeHtml(r.Payer)} ／ 対象: ${escapeHtml(r.Participants)}</small>
-        </div>
+        <div><strong>${escapeHtml(r.Item)}</strong> (${Number(r.Amount).toLocaleString()}円)<br><small style="color:#555;">支払: ${escapeHtml(r.Payer)} ／ 対象: ${escapeHtml(r.Participants)}</small></div>
         <div class="history-actions">
           <button class="edit-btn" onclick="openEditModal('${escapeHtml(r.ID)}')">編集</button>
           <button class="del-btn" onclick="deleteExpense('${escapeHtml(r.ID)}')">削除</button>
@@ -958,23 +1076,17 @@
       </div>
     `).join('') : '<p style="color:#666; font-size:0.9rem;">未清算の記録はありません</p>';
 
-    // 2. 精算ロジック（未清算 records のみで計算）
     const activeBalances = {};
     let activeTotal = 0;
     members.forEach(m => { activeBalances[m] = 0; });
-
     records.forEach(r => {
       const amount = Number(r.Amount);
       const payer = String(r.Payer).trim();
       const targets = String(r.Participants).split(',').map(s => s.trim()).filter(Boolean);
       if (targets.length === 0) return;
-
       activeTotal += amount;
-      const splitAmount = amount / targets.length;
       activeBalances[payer] = (activeBalances[payer] || 0) + amount;
-      targets.forEach(t => {
-        activeBalances[t] = (activeBalances[t] || 0) - splitAmount;
-      });
+      targets.forEach(t => { activeBalances[t] = (activeBalances[t] || 0) - (amount / targets.length); });
     });
 
     let debtors = [], creditors = [];
@@ -989,136 +1101,41 @@
     let i = 0, j = 0;
     while (i < debtors.length && j < creditors.length) {
       const pay = Math.min(debtors[i].amount, creditors[j].amount);
-      const roundedPay = roundingUnit === 100
-        ? Math.round(pay / 100) * 100
-        : Math.round(pay);
-
-      if (roundedPay > 0) {
-        settlements.push({ from: debtors[i].person, to: creditors[j].person, amount: roundedPay });
-      }
-      debtors[i].amount -= pay;
-      creditors[j].amount -= pay;
-      if (debtors[i].amount < 1) i++;
-      if (creditors[j].amount < 1) j++;
+      const roundedPay = roundingUnit === 100 ? Math.round(pay / 100) * 100 : Math.round(pay);
+      if (roundedPay > 0) settlements.push({ from: debtors[i].person, to: creditors[j].person, amount: roundedPay });
+      debtors[i].amount -= pay; creditors[j].amount -= pay;
+      if (debtors[i].amount < 1) i++; if (creditors[j].amount < 1) j++;
     }
-
     lastRenderedSettlements = settlements;
-
-    const settlementEl = document.getElementById('settlementList');
-    settlementEl.innerHTML = settlements.length
-      ? settlements.map(s => `
-          <div class="settlement-item">
-            ${escapeHtml(s.from)} → ${escapeHtml(s.to)} に <strong>${s.amount.toLocaleString()}円</strong>
-          </div>
-        `).join('')
+    document.getElementById('settlementList').innerHTML = settlements.length
+      ? settlements.map(s => `<div class="settlement-item">${escapeHtml(s.from)} → ${escapeHtml(s.to)} に <strong>${s.amount.toLocaleString()}円</strong></div>`).join('')
       : '<p style="color:#666; font-size:0.9rem;">残りの精算はありません</p>';
 
-    // 3. 旅行総出費サマリー（未清算 records ＋ アーカイブ archives の合算）
-    const paidMap = {};
-    const shareMap = {};
-    let totalSpent = 0;
-    let archivedTotal = 0;
-    const peopleSet = new Set(members);
-
+    const paidMap = {}, shareMap = {}, peopleSet = new Set(members);
+    let totalSpent = 0, archivedTotal = 0;
     combined.forEach(r => {
       const amount = Number(r.Amount);
       const payer = String(r.Payer).trim();
       const targets = String(r.Participants).split(',').map(s => s.trim()).filter(Boolean);
       if (targets.length === 0) return;
-
-      totalSpent += amount;
-      peopleSet.add(payer);
-      const splitAmount = amount / targets.length;
+      totalSpent += amount; peopleSet.add(payer);
       paidMap[payer] = (paidMap[payer] || 0) + amount;
-      targets.forEach(t => {
-        peopleSet.add(t);
-        shareMap[t] = (shareMap[t] || 0) + splitAmount;
-      });
+      targets.forEach(t => { peopleSet.add(t); shareMap[t] = (shareMap[t] || 0) + (amount / targets.length); });
     });
-
     archives.forEach(r => { archivedTotal += Number(r.Amount) || 0; });
-
     lastTripTotal = totalSpent;
-    lastRenderedSummary = [...peopleSet].map(p => ({
-      person: p,
-      paid: paidMap[p] || 0,
-      share: shareMap[p] || 0
-    }));
+    lastRenderedSummary = [...peopleSet].map(p => ({ person: p, paid: paidMap[p] || 0, share: shareMap[p] || 0 }));
 
-    const summaryEl = document.getElementById('summaryBox');
-    if (combined.length === 0) {
-      summaryEl.innerHTML = '<p style="color:#666; font-size:0.9rem;">まだデータがありません</p>';
-    } else {
-      summaryEl.innerHTML = `
-        <div class="total-banner">
-          <div class="total-banner-main">
-            <span>旅行累計の合計出費</span>
-            <strong>${Math.round(totalSpent).toLocaleString()}円</strong>
-          </div>
-          <div class="total-banner-sub">
-            <span>未清算: ${Math.round(activeTotal).toLocaleString()}円</span>
-            <span>アーカイブ済: ${Math.round(archivedTotal).toLocaleString()}円</span>
-          </div>
-        </div>
-        <table class="summary-table">
-          <thead>
-            <tr>
-              <th>メンバー</th>
-              <th>実質負担額</th>
-              <th>立替済</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${lastRenderedSummary.map(u => `
-              <tr>
-                <td><strong>${escapeHtml(u.person)}</strong></td>
-                <td>${Math.round(u.share).toLocaleString()}円</td>
-                <td style="color:#64748b;">${Math.round(u.paid).toLocaleString()}円</td>
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
-      `;
-    }
+    document.getElementById('summaryBox').innerHTML = combined.length === 0
+      ? '<p style="color:#666; font-size:0.9rem;">まだデータがありません</p>'
+      : `<div class="total-banner"><div class="total-banner-main"><span>旅行累計の合計出費</span><strong>${Math.round(totalSpent).toLocaleString()}円</strong></div><div class="total-banner-sub"><span>未清算: ${Math.round(activeTotal).toLocaleString()}円</span><span>アーカイブ済: ${Math.round(archivedTotal).toLocaleString()}円</span></div></div>
+         <table class="summary-table"><thead><tr><th>メンバー</th><th>実質負担額</th><th>立替済</th></tr></thead><tbody>${lastRenderedSummary.map(u => `<tr><td><strong>${escapeHtml(u.person)}</strong></td><td>${Math.round(u.share).toLocaleString()}円</td><td style="color:#64748b;">${Math.round(u.paid).toLocaleString()}円</td></tr>`).join('')}</tbody></table>`;
 
-    // 4. 支払い履歴アーカイブ（清算済み）
     document.getElementById('archiveTitle').innerText = `📦 支払い履歴アーカイブ（${archives.length}件）`;
-    const archiveEl = document.getElementById('archiveList');
-    if (archives.length === 0) {
-      archiveEl.innerHTML = '<p style="color:#666; font-size:0.9rem;">アーカイブされた履歴はありません</p>';
-    } else {
-      // 新しくアーカイブされたものが上に来るよう逆順表示
-      archiveEl.innerHTML = [...archives].reverse().map(r => `
-        <div class="archive-item">
-          <span class="archive-badge">清算済 ${escapeHtml(r.ArchivedAt || r.Date || '')}</span><br>
-          <strong>${escapeHtml(r.Item)}</strong> (${Number(r.Amount).toLocaleString()}円)<br>
-          <small>支払: ${escapeHtml(r.Payer)} ／ 対象: ${escapeHtml(r.Participants)}</small>
-        </div>
-      `).join('');
-    }
+    document.getElementById('archiveList').innerHTML = archives.length === 0
+      ? '<p style="color:#666; font-size:0.9rem;">アーカイブされた履歴はありません</p>'
+      : [...archives].reverse().map(r => `<div class="archive-item"><span class="archive-badge">清算済 ${escapeHtml(r.ArchivedAt || r.Date || '')}</span><br><strong>${escapeHtml(r.Item)}</strong> (${Number(r.Amount).toLocaleString()}円)<br><small>支払: ${escapeHtml(r.Payer)} ／ 対象: ${escapeHtml(r.Participants)}</small></div>`).join('');
   }
-
-    function onCurrencyChange() {
-    const currency = document.getElementById('currencySelect').value;
-    document.getElementById('phpRateBox').style.display = currency === 'PHP' ? 'block' : 'none';
-    updateJpyPreview();
-  }
-
-  function savePhpRate() {
-    const rate = document.getElementById('phpRateInput').value;
-    if (rate) localStorage.setItem('trip_php_rate', rate);
-    updateJpyPreview();
-  }
-
-  function updateJpyPreview() {
-    const currency = document.getElementById('currencySelect').value;
-    if (currency !== 'PHP') return;
-    const raw = Number(document.getElementById('amountInput').value) || 0;
-    const rate = Number(document.getElementById('phpRateInput').value) || 2.65;
-    const jpy = Math.round(raw * rate);
-    document.getElementById('jpyPreview').innerText = `換算額: 約 ${jpy.toLocaleString()}円（保存時は日本円で記録）`;
-  }
-
 </script>
 </body>
 </html>
