@@ -211,9 +211,23 @@
     }
     .game-char-btn.active { border-color: #0066cc; background: #eef6ff; color: #0066cc; }
     .game-char-icon {
-      width: 44px; height: 44px; border-radius: 50%; object-fit: cover;
-      border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.15); background: #e2e8f0;
+      width: 48px; height: 48px; object-fit: contain; background: transparent;
     }
+    .game-ranking-box {
+      margin-top: 14px; padding-top: 12px; border-top: 1px solid #e2e8f0;
+    }
+    .game-ranking-title {
+      font-size: 0.9rem; font-weight: bold; color: #334155; margin-bottom: 8px;
+    }
+    .game-rank-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 10px; margin-bottom: 6px; border-radius: 8px;
+      background: #f8fafc; border: 1px solid #e2e8f0; font-size: 0.9rem;
+    }
+    .game-rank-row.me {
+      background: #eef6ff; border-color: #93c5fd; font-weight: bold;
+    }
+
     .diff-badge { font-size: 0.68rem; padding: 1px 6px; border-radius: 10px; color: #fff; }
     .diff-easy { background: #22c55e; }
     .diff-normal { background: #f59e0b; }
@@ -427,6 +441,7 @@
         </p>
 
         <div id="gameCharGrid" class="game-char-grid"></div>
+        <div id="gameRankingBox" class="game-ranking-box"></div>
       </div>
     </div>
 
@@ -537,6 +552,7 @@
   let allArchives = [];
   let allEvents = [];
   let allPhotos = [];
+  let allGameScores = [];
   let currentLightboxPhotoId = '';
 
   let registeredUsers = [];
@@ -672,6 +688,7 @@
       allArchives = Array.isArray(data.archives) ? data.archives : [];
       allEvents = Array.isArray(data.events) ? data.events : [];
       allPhotos = Array.isArray(data.photos) ? data.photos : [];
+      allGameScores = Array.isArray(data.gameScores) ? data.gameScores : [];
       registeredUsers = Array.isArray(data.users) ? data.users : [];
       if (currentUser && !registeredUsers.includes(currentUser)) registeredUsers.push(currentUser);
       tripMembersMap = data.trips || {};
@@ -687,6 +704,8 @@
       onTripChange();
       renderCalendar();
       renderPhotoGallery();
+      updateGameBestDisplay();
+      renderGameRanking();
     } catch (err) {
       document.getElementById('settlementList').innerText = 'データの取得に失敗しました。';
     }
@@ -1788,6 +1807,7 @@
     document.getElementById('gameScoreVal').innerText = '0';
     renderGameCharButtons();
     updateGameBestDisplay();
+    renderGameRanking();
     drawMiniGameFrame();
   }
 
@@ -1804,6 +1824,7 @@
 
     renderGameCharButtons();
     updateGameBestDisplay();
+    renderGameRanking();
 
     const canvas = document.getElementById('gameCanvas');
     if (canvas) {
@@ -1913,6 +1934,7 @@
           localStorage.setItem(bestKey, String(gameScore));
           updateGameBestDisplay();
         }
+        savePlayerGameScore(ch.id, gameScore);
         return;
       }
       if (ob.x + ob.w < -10) gObstacles.splice(i, 1);
@@ -1970,18 +1992,7 @@
     const cx = gPlayer.x + gPlayer.size / 2;
     const cy = gPlayer.y + gPlayer.size / 2;
     if (charImg) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(cx, cy, gPlayer.size / 2, 0, Math.PI * 2);
-      ctx.closePath();
-      ctx.clip();
       ctx.drawImage(charImg, gPlayer.x, gPlayer.y, gPlayer.size, gPlayer.size);
-      ctx.restore();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(cx, cy, gPlayer.size / 2, 0, Math.PI * 2);
-      ctx.stroke();
     } else {
       ctx.font = '32px sans-serif';
       ctx.fillText(ch.fallbackEmoji, cx, cy + 2);
@@ -1999,6 +2010,63 @@
     }
   }
 
+  async function savePlayerGameScore(charId, score) {
+    if (!currentUser || score <= 0) return;
+
+    // すでに保存されている自分のベスト以下なら送信しない
+    const existing = allGameScores.find(s => String(s.CharID) === charId && String(s.Player) === currentUser);
+    if (existing && Number(existing.Score) >= score) return;
+
+    // 画面表示を即時反映
+    if (existing) {
+      existing.Score = score;
+    } else {
+      allGameScores.push({ CharID: charId, Player: currentUser, Score: score });
+    }
+    renderGameRanking();
+
+    try {
+      await fetch(GAS_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({
+          pass: appPass,
+          action: 'saveGameScore',
+          charId,
+          player: currentUser,
+          score
+        })
+      });
+    } catch (err) {}
+  }
+
+  function renderGameRanking() {
+    const box = document.getElementById('gameRankingBox');
+    if (!box) return;
+    const ch = getCurrentChar();
+    const list = allGameScores
+      .filter(s => String(s.CharID) === ch.id)
+      .sort((a, b) => (Number(b.Score) || 0) - (Number(a.Score) || 0));
+
+    const medals = ['🥇', '🥈', '🥉'];
+    const rowsHtml = list.length === 0
+      ? '<p style="color:#64748b; font-size:0.85rem; margin:0;">まだ記録がありません</p>'
+      : list.map((s, idx) => {
+          const isMe = String(s.Player) === currentUser;
+          const rankLabel = medals[idx] || `${idx + 1}位`;
+          return `
+            <div class="game-rank-row ${isMe ? 'me' : ''}">
+              <span>${rankLabel} ${escapeHtml(s.Player)}</span>
+              <strong>${Number(s.Score).toLocaleString()}点</strong>
+            </div>
+          `;
+        }).join('');
+
+    box.innerHTML = `
+      <div class="game-ranking-title">🏆 ${escapeHtml(ch.name)}（${escapeHtml(ch.diffLabel)}）ランキング</div>
+      ${rowsHtml}
+    `;
+  }
 
 </script>
 </body>
