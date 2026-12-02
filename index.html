@@ -202,9 +202,22 @@
     .game-hud { display: flex; justify-content: space-between; align-items: center; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; font-size: 0.9rem; font-weight: bold; }
     .game-canvas-wrap { position: relative; border-radius: 10px; overflow: hidden; border: 2px solid #cbd5e1; background: #e0f2fe; touch-action: manipulation; }
     #gameCanvas { display: block; width: 100%; height: auto; aspect-ratio: 360 / 220; }
-    .game-char-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
-    .game-char-preview { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; border: 2px solid #0066cc; background: #f1f5f9; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; overflow: hidden; }
-    .game-char-preview img { width: 100%; height: 100%; object-fit: cover; }
+    /* 3キャラ・難易度選択 */
+    .game-char-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+    .game-char-btn {
+      display: flex; flex-direction: column; align-items: center; gap: 4px;
+      padding: 8px 4px; margin: 0; border-radius: 10px; border: 2px solid #cbd5e1;
+      background: #f8fafc; color: #334155; font-size: 0.78rem; font-weight: bold;
+    }
+    .game-char-btn.active { border-color: #0066cc; background: #eef6ff; color: #0066cc; }
+    .game-char-icon {
+      width: 44px; height: 44px; border-radius: 50%; object-fit: cover;
+      border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.15); background: #e2e8f0;
+    }
+    .diff-badge { font-size: 0.68rem; padding: 1px 6px; border-radius: 10px; color: #fff; }
+    .diff-easy { background: #22c55e; }
+    .diff-normal { background: #f59e0b; }
+    .diff-hard { background: #ef4444; }
 
   </style>
 </head>
@@ -404,7 +417,7 @@
         </h2>
         <div class="game-hud">
           <span>スコア: <strong id="gameScoreVal">0</strong></span>
-          <span>🏆 ベスト: <strong id="gameBestVal">0</strong></span>
+          <span>🏆 ベスト(<span id="gameBestLabel">かんたん</span>): <strong id="gameBestVal">0</strong></span>
         </div>
         <div class="game-canvas-wrap">
           <canvas id="gameCanvas" width="360" height="220"></canvas>
@@ -413,14 +426,7 @@
           画面タップ（PCはスペースキー）でジャンプ！2段ジャンプもできます。
         </p>
 
-        <div class="game-char-row">
-          <div id="gameCharPreview" class="game-char-preview">🐣</div>
-          <input type="file" id="gameCharInput" accept="image/*" style="display:none;" onchange="handleGameCharUpload(event)">
-          <button type="button" class="btn-opt" style="margin:0; flex:1;" onclick="document.getElementById('gameCharInput').click()">
-            🖼 キャラ画像をアップロード
-          </button>
-          <button type="button" class="btn-sub" style="background:#94a3b8;" onclick="resetGameChar()">初期化</button>
-        </div>
+        <div id="gameCharGrid" class="game-char-grid"></div>
       </div>
     </div>
 
@@ -1681,13 +1687,60 @@
     }, { passive: true });
   }
 
-  // ===== ミニゲーム（キャララン！） =====
+  // ===== ミニゲーム（キャララン！ 3キャラ難易度対応） =====
+  const GAME_CHARS = [
+    {
+      id: 'char1',
+      name: 'キャラ1',
+      diffLabel: 'かんたん',
+      diffClass: 'diff-easy',
+      imgSrc: 'images/char1.png',
+      fallbackEmoji: '🐣',
+      baseSpeed: 2.8,
+      maxSpeed: 5.5,
+      accel: 0.0008,
+      spawnBase: 100,
+      spawnMin: 56,
+      scoreMult: 1
+    },
+    {
+      id: 'char2',
+      name: 'キャラ2',
+      diffLabel: 'ふつう',
+      diffClass: 'diff-normal',
+      imgSrc: 'images/char2.png',
+      fallbackEmoji: '🐱',
+      baseSpeed: 3.6,
+      maxSpeed: 7.2,
+      accel: 0.0013,
+      spawnBase: 86,
+      spawnMin: 44,
+      scoreMult: 1.5
+    },
+    {
+      id: 'char3',
+      name: 'キャラ3',
+      diffLabel: 'むずかしい',
+      diffClass: 'diff-hard',
+      imgSrc: 'images/char3.png',
+      fallbackEmoji: '🐉',
+      baseSpeed: 4.6,
+      maxSpeed: 9.2,
+      accel: 0.0018,
+      spawnBase: 72,
+      spawnMin: 34,
+      scoreMult: 2
+    }
+  ];
+
+  let selectedCharIdx = Number(localStorage.getItem('mini_game_char_idx')) || 0;
+  if (selectedCharIdx < 0 || selectedCharIdx >= GAME_CHARS.length) selectedCharIdx = 0;
+
+  const loadedCharImgs = {};
   let gameAnimId = null;
   let gameRunning = false;
   let gameOver = false;
   let gameScore = 0;
-  let gameBest = Number(localStorage.getItem('mini_game_best')) || 0;
-  let gameCharImg = null;
   let gameFrame = 0;
   let gameSpeed = 3.2;
 
@@ -1696,21 +1749,69 @@
   let gObstacles = [];
   let gStars = [];
 
-  function initMiniGame() {
-    const bestEl = document.getElementById('gameBestVal');
-    if (bestEl) bestEl.innerText = gameBest;
+  function getCurrentChar() {
+    return GAME_CHARS[selectedCharIdx] || GAME_CHARS[0];
+  }
 
-    const savedChar = localStorage.getItem('mini_game_char_img');
-    if (savedChar) loadGameCharFromDataUrl(savedChar);
+  function getBestScoreKey(charId) {
+    return 'mini_game_best_' + charId;
+  }
+
+  function updateGameBestDisplay() {
+    const ch = getCurrentChar();
+    const best = Number(localStorage.getItem(getBestScoreKey(ch.id))) || 0;
+    const labelEl = document.getElementById('gameBestLabel');
+    const valEl = document.getElementById('gameBestVal');
+    if (labelEl) labelEl.innerText = ch.diffLabel;
+    if (valEl) valEl.innerText = best;
+  }
+
+  function renderGameCharButtons() {
+    const grid = document.getElementById('gameCharGrid');
+    if (!grid) return;
+    grid.innerHTML = GAME_CHARS.map((ch, idx) => `
+      <button type="button" class="game-char-btn ${idx === selectedCharIdx ? 'active' : ''}" onclick="selectGameChar(${idx})">
+        <img class="game-char-icon" src="${escapeHtml(ch.imgSrc)}" alt="${escapeHtml(ch.name)}" onerror="this.style.display='none'">
+        <span>${escapeHtml(ch.name)}</span>
+        <span class="diff-badge ${ch.diffClass}">${escapeHtml(ch.diffLabel)}</span>
+      </button>
+    `).join('');
+  }
+
+  function selectGameChar(idx) {
+    if (idx < 0 || idx >= GAME_CHARS.length) return;
+    selectedCharIdx = idx;
+    localStorage.setItem('mini_game_char_idx', String(idx));
+    stopMiniGameLoop();
+    gameOver = false;
+    gameScore = 0;
+    document.getElementById('gameScoreVal').innerText = '0';
+    renderGameCharButtons();
+    updateGameBestDisplay();
+    drawMiniGameFrame();
+  }
+
+  function initMiniGame() {
+    // 3キャラの画像を事前読み込み
+    GAME_CHARS.forEach(ch => {
+      const img = new Image();
+      img.onload = () => {
+        loadedCharImgs[ch.id] = img;
+        drawMiniGameFrame();
+      };
+      img.src = ch.imgSrc;
+    });
+
+    renderGameCharButtons();
+    updateGameBestDisplay();
 
     const canvas = document.getElementById('gameCanvas');
     if (canvas) {
-      const onAction = (e) => {
+      canvas.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         if (!gameRunning) startMiniGame();
         else jumpMiniGame();
-      };
-      canvas.addEventListener('pointerdown', onAction);
+      });
     }
 
     window.addEventListener('keydown', (e) => {
@@ -1725,51 +1826,6 @@
     drawMiniGameFrame();
   }
 
-  function loadGameCharFromDataUrl(dataUrl) {
-    const img = new Image();
-    img.onload = () => {
-      gameCharImg = img;
-      const prev = document.getElementById('gameCharPreview');
-      if (prev) prev.innerHTML = `<img src="${dataUrl}" alt="char">`;
-      drawMiniGameFrame();
-    };
-    img.src = dataUrl;
-  }
-
-  function handleGameCharUpload(event) {
-    const file = event.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const img = new Image();
-      img.onload = () => {
-        const size = 160;
-        const c = document.createElement('canvas');
-        c.width = size; c.height = size;
-        const ctx = c.getContext('2d');
-        // 中央を正方形に切り抜き
-        const minSide = Math.min(img.width, img.height);
-        const sx = (img.width - minSide) / 2;
-        const sy = (img.height - minSide) / 2;
-        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-        const dataUrl = c.toDataURL('image/png');
-        try { localStorage.setItem('mini_game_char_img', dataUrl); } catch (err) {}
-        loadGameCharFromDataUrl(dataUrl);
-      };
-      img.src = e.target.result;
-    };
-    reader.readAsDataURL(file);
-    event.target.value = '';
-  }
-
-  function resetGameChar() {
-    localStorage.removeItem('mini_game_char_img');
-    gameCharImg = null;
-    const prev = document.getElementById('gameCharPreview');
-    if (prev) prev.innerHTML = '🐣';
-    drawMiniGameFrame();
-  }
-
   function stopMiniGameLoop() {
     if (gameAnimId) {
       cancelAnimationFrame(gameAnimId);
@@ -1779,12 +1835,13 @@
   }
 
   function startMiniGame() {
+    const ch = getCurrentChar();
     stopMiniGameLoop();
     gameRunning = true;
     gameOver = false;
     gameScore = 0;
     gameFrame = 0;
-    gameSpeed = 3.2;
+    gameSpeed = ch.baseSpeed;
     gPlayer.y = G_GROUND_Y - gPlayer.size;
     gPlayer.vy = 0;
     gPlayer.jumps = 0;
@@ -1811,8 +1868,9 @@
   }
 
   function updateMiniGame() {
+    const ch = getCurrentChar();
     gameFrame++;
-    gameSpeed = Math.min(7.2, 3.2 + gameFrame * 0.0012);
+    gameSpeed = Math.min(ch.maxSpeed, ch.baseSpeed + gameFrame * ch.accel);
 
     // プレイヤー物理
     gPlayer.vy += 0.46;
@@ -1823,9 +1881,10 @@
       gPlayer.jumps = 0;
     }
 
-    // 障害物の出現
-    if (gameFrame % Math.max(48, Math.floor(92 - gameSpeed * 5)) === 0) {
-      const h = 24 + Math.floor(Math.random() * 24);
+    // 障害物の出現（難易度に応じて間隔が短くなる）
+    const spawnInterval = Math.max(ch.spawnMin, Math.floor(ch.spawnBase - gameSpeed * 4.5));
+    if (gameFrame % spawnInterval === 0) {
+      const h = 22 + Math.floor(Math.random() * 26);
       gObstacles.push({ x: 370, w: 20, h });
     }
 
@@ -1835,7 +1894,7 @@
       gStars.push({ x: 370, y, r: 10, taken: false });
     }
 
-    // 障害物移動＆当たり判定（少し優しめの判定）
+    // 当たり判定
     const px = gPlayer.x + 7;
     const py = gPlayer.y + 6;
     const pw = gPlayer.size - 14;
@@ -1848,29 +1907,32 @@
       if (px < ob.x + ob.w - 3 && px + pw > ob.x + 3 && py < G_GROUND_Y && py + ph > oy + 3) {
         gameRunning = false;
         gameOver = true;
-        if (gameScore > gameBest) {
-          gameBest = gameScore;
-          localStorage.setItem('mini_game_best', String(gameBest));
-          document.getElementById('gameBestVal').innerText = gameBest;
+        const bestKey = getBestScoreKey(ch.id);
+        const curBest = Number(localStorage.getItem(bestKey)) || 0;
+        if (gameScore > curBest) {
+          localStorage.setItem(bestKey, String(gameScore));
+          updateGameBestDisplay();
         }
         return;
       }
       if (ob.x + ob.w < -10) gObstacles.splice(i, 1);
     }
 
-    // ★移動＆取得判定
+    // ★取得判定
     for (let i = gStars.length - 1; i >= 0; i--) {
       const st = gStars[i];
       st.x -= gameSpeed;
       const dist = Math.hypot((gPlayer.x + gPlayer.size / 2) - st.x, (gPlayer.y + gPlayer.size / 2) - st.y);
       if (!st.taken && dist < gPlayer.size / 2 + st.r) {
         st.taken = true;
-        gameScore += 50;
+        gameScore += Math.round(50 * ch.scoreMult);
       }
       if (st.x < -20 || st.taken) gStars.splice(i, 1);
     }
 
-    if (gameFrame % 6 === 0) gameScore += 1;
+    if (gameFrame % 6 === 0) {
+      gameScore += Math.round(1 * ch.scoreMult);
+    }
     document.getElementById('gameScoreVal').innerText = gameScore;
   }
 
@@ -1879,6 +1941,8 @@
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     const W = canvas.width, H = canvas.height;
+    const ch = getCurrentChar();
+    const charImg = loadedCharImgs[ch.id];
 
     // 空と地面
     ctx.fillStyle = '#e0f2fe';
@@ -1902,16 +1966,16 @@
       ctx.fillRect(ob.x, G_GROUND_Y - ob.h, ob.w, 5);
     });
 
-    // キャラクター描画（アップロード画像があれば丸型アイコンで表示）
+    // キャラクター描画（画像読み込み前・失敗時は絵文字にフォールバック）
     const cx = gPlayer.x + gPlayer.size / 2;
     const cy = gPlayer.y + gPlayer.size / 2;
-    if (gameCharImg) {
+    if (charImg) {
       ctx.save();
       ctx.beginPath();
       ctx.arc(cx, cy, gPlayer.size / 2, 0, Math.PI * 2);
       ctx.closePath();
       ctx.clip();
-      ctx.drawImage(gameCharImg, gPlayer.x, gPlayer.y, gPlayer.size, gPlayer.size);
+      ctx.drawImage(charImg, gPlayer.x, gPlayer.y, gPlayer.size, gPlayer.size);
       ctx.restore();
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 2.5;
@@ -1920,18 +1984,18 @@
       ctx.stroke();
     } else {
       ctx.font = '32px sans-serif';
-      ctx.fillText('🐣', cx, cy + 2);
+      ctx.fillText(ch.fallbackEmoji, cx, cy + 2);
     }
 
-    // スタート前・ゲームオーバーのオーバーレイ
+    // スタート前・ゲームオーバー表示
     if (!gameRunning) {
       ctx.fillStyle = 'rgba(15, 23, 42, 0.42)';
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 20px sans-serif';
-      ctx.fillText(gameOver ? `GAME OVER! (${gameScore}点)` : 'タップしてスタート！', W / 2, H / 2 - 8);
+      ctx.fillText(gameOver ? `GAME OVER! (${gameScore}点)` : `${ch.name}（${ch.diffLabel}）`, W / 2, H / 2 - 8);
       ctx.font = '13px sans-serif';
-      ctx.fillText(gameOver ? 'タップでもう一度遊ぶ' : '障害物をジャンプで避けよう', W / 2, H / 2 + 18);
+      ctx.fillText(gameOver ? 'タップでもう一度遊ぶ' : 'タップしてスタート！', W / 2, H / 2 + 18);
     }
   }
 
