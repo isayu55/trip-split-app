@@ -2272,57 +2272,72 @@
       ]
     },
 
-    // --- ガチャ排出キャラ（F〜Sランク） ---
-    { id: 'f_slime',  name: 'プルム',       rank: 'F', maxEvo: 0, element: 'water',   tribe: 'amorphous', baseAtk: 14, baseHp: 75,  baseSpd: 10, img: '', emoji: '🫧', evos: [] },
+ // --- ガチャ排出：Fランク（10体） ---
+    { id: 'f_slime',   name: 'プルム',     rank: 'F', maxEvo: 0, element: 'water',   tribe: 'amorphous', baseAtk: 11, baseHp: 72, baseSpd: 10, img: 'images/purumu.png',    emoji: '🫧', evos: [] },
     {
-      id: 'f_bone',   name: 'ホネスケ',     rank: 'F', maxEvo: 1, element: 'earth',   tribe: 'undead',
-      baseAtk: 15, baseHp: 68, baseSpd: 12, img: '', emoji: '💀',
+      id: 'f_bone',    name: 'ホネスケ',   rank: 'F', maxEvo: 1, element: 'earth',   tribe: 'undead',
+      baseAtk: 12, baseHp: 64, baseSpd: 12, img: 'images/honesuke.png', emoji: '💀',
       evos: [
-        { name: '骸骨騎士ホネスケ', atk: 23, hp: 110, spd: 15, img: '', emoji: '☠️' }
+        { name: '骸骨騎士ホネスケ', atk: 21, hp: 108, spd: 15, img: 'images/honesuke_evo1.png', emoji: '☠️' }
+      ]
+    },
+    { id: 'f_booby',   name: 'ブービー',   rank: 'F', maxEvo: 0, element: 'earth',   tribe: 'beast',     baseAtk: 9,  baseHp: 82, baseSpd: 9,  img: 'images/booby.png',     emoji: '🐷', evos: [] },
+    { id: 'f_gob',     name: 'チビゴブ',   rank: 'F', maxEvo: 0, element: 'wind',    tribe: 'demon',     baseAtk: 12, baseHp: 54, baseSpd: 16, img: 'images/chibigob.png',  emoji: '👺', evos: [] },
+    { id: 'f_lionel',  name: 'ライオネル', rank: 'F', maxEvo: 0, element: 'fire',    tribe: 'beast',     baseAtk: 14, baseHp: 58, baseSpd: 14, img: 'images/lionel.png',    emoji: '🦁', evos: [] },
+    { id: 'f_koitaro', name: 'コイタロウ', rank: 'F', maxEvo: 0, element: 'water',   tribe: 'fish',      baseAtk: 10, baseHp: 74, baseSpd: 11, img: 'images/koitaro.png',   emoji: '🐠', evos: [] },
+    { id: 'f_nejimaru',name: 'ネジマル',   rank: 'F', maxEvo: 0, element: 'thunder', tribe: 'machine',   baseAtk: 11, baseHp: 68, baseSpd: 12, img: 'images/nejimaru.png',  emoji: '⚙️', evos: [] },
+    { id: 'f_mofunyan',name: 'モフニャン', rank: 'F', maxEvo: 0, element: 'wind',    tribe: 'beast',     baseAtk: 11, baseHp: 56, baseSpd: 17, img: 'images/mofunyan.png',  emoji: '🐱', evos: [] },
+    { id: 'f_miira',   name: 'ミイラくん', rank: 'F', maxEvo: 0, element: 'earth',   tribe: 'undead',    baseAtk: 11, baseHp: 70, baseSpd: 10, img: 'images/miira.png',     emoji: '🧻', evos: [] },
+    { id: 'f_cree',    name: 'クリー',     rank: 'F', maxEvo: 0, element: 'water',   tribe: 'amorphous', baseAtk: 10, baseHp: 66, baseSpd: 13, img: 'images/cree.png',      emoji: '🍦', evos: [] },
+
+    // --- ガチャ排出：Eランク（4体） ---
+    {
+      id: 'e_shark',   name: '深海シャーク', rank: 'E', maxEvo: 1, element: 'water', tribe: 'fish',
+      baseAtk: 18, baseHp: 105, baseSpd: 16, img: 'images/shark.png', emoji: '🦈',
+      evos: [
+        { name: '覇海メガロドン', atk: 30, hp: 165, spd: 20, img: 'images/shark_evo1.png', emoji: '🏴‍☠️' }
+      ]
+    },
+    { id: 'e_kaminari',name: 'カミナリ坊主', rank: 'E', maxEvo: 0, element: 'thunder', tribe: 'amorphous', baseAtk: 19, baseHp: 92,  baseSpd: 19, img: 'images/kaminari.png',  emoji: '⚡', evos: [] },
+    { id: 'e_shield',  name: 'シールド兵',   rank: 'E', maxEvo: 0, element: 'earth',   tribe: 'warrior',   baseAtk: 15, baseHp: 135, baseSpd: 11, img: 'images/shield.png',    emoji: '🛡️', evos: [] },
+    { id: 'e_abyss',   name: 'アビスフィッシュ', rank: 'E', maxEvo: 0, element: 'water', tribe: 'fish',    baseAtk: 17, baseHp: 108, baseSpd: 15, img: 'images/abyss.png',     emoji: '🐟', evos: [] },
+
+    // --- ガチャ排出：Dランク（1体） ---
+    { id: 'd_firefighter', name: 'ファイヤーファイター', rank: 'D', maxEvo: 0, element: 'fire', tribe: 'warrior', baseAtk: 26, baseHp: 145, baseSpd: 19, img: 'images/firefighter.png', emoji: '🥊', evos: [] },
+
+    // --- ガチャ排出：Cランク（5体） ---
+    {
+      id: 'c_imp',     name: 'プチデビ',   rank: 'C', maxEvo: 2, element: 'fire',    tribe: 'demon',
+      baseAtk: 30, baseHp: 140, baseSpd: 18, img: 'images/petitdevi.png', emoji: '😈',
+      evos: [
+        { name: 'ダークデビル', atk: 44, hp: 205, spd: 22, img: 'images/petitdevi_evo1.png', emoji: '👿' },
+        { name: '堕天使リリス', atk: 64, hp: 295, spd: 27, img: 'images/petitdevi_evo2.png', emoji: '🔥' }
       ]
     },
     {
-      id: 'c_imp',    name: 'プチデビ',     rank: 'C', maxEvo: 2, element: 'fire',    tribe: 'demon',
-      baseAtk: 20, baseHp: 110, baseSpd: 16, img: '', emoji: '😈',
+      id: 'c_angel',   name: 'プチテン',   rank: 'C', maxEvo: 2, element: 'wind',    tribe: 'angel',
+      baseAtk: 27, baseHp: 150, baseSpd: 20, img: 'images/petitten.png', emoji: '👼',
       evos: [
-        { name: 'ダークデビル',   atk: 34, hp: 175, spd: 21, img: '', emoji: '👿' },
-        { name: '堕天使リリス',   atk: 52, hp: 260, spd: 27, img: '', emoji: '🔥' }
+        { name: 'ホワイトエンジェル', atk: 41, hp: 215, spd: 24, img: 'images/petitten_evo1.png', emoji: '🕊️' },
+        { name: '大天使ミカエル',     atk: 62, hp: 310, spd: 29, img: 'images/petitten_evo2.png', emoji: '✨' }
       ]
     },
     {
-      id: 'c_angel',  name: 'プチテン',     rank: 'C', maxEvo: 2, element: 'wind',    tribe: 'angel',
-      baseAtk: 21, baseHp: 115, baseSpd: 18, img: '', emoji: '👼',
+      id: 'c_drago',   name: 'ドラゴ',     rank: 'C', maxEvo: 2, element: 'thunder', tribe: 'dragon',
+      baseAtk: 32, baseHp: 155, baseSpd: 17, img: 'images/drago.png', emoji: '🐉',
       evos: [
-        { name: 'ホワイトエンジェル',     atk: 35, hp: 180, spd: 23, img: '', emoji: '🕊️' },
-        { name: '大天使ミカエル',   atk: 54, hp: 270, spd: 29, img: '', emoji: '✨' }
+        { name: '雷鳴ドランゴ',     atk: 48, hp: 230, spd: 21, img: 'images/drago_evo1.png', emoji: '⚡' },
+        { name: '雷帝ドラゴニュート', atk: 72, hp: 330, spd: 26, img: 'images/drago_evo2.png', emoji: '🌩️' }
       ]
     },
-    {
-      id: 'd_drake',  name: '雷鳴ドレイク', rank: 'C', maxEvo: 2, element: 'thunder', tribe: 'dragon',
-      baseAtk: 28, baseHp: 135, baseSpd: 15, img: '', emoji: '🐉',
-      evos: [
-        { name: '轟雷ワイバーン', atk: 45, hp: 215, spd: 20, img: '', emoji: '⚡' },
-        { name: '雷帝ドラゴン',   atk: 70, hp: 320, spd: 26, img: '', emoji: '🌩️' }
-      ]
-    },
-    {
-      id: 'e_shark',  name: '深海シャーク', rank: 'C', maxEvo: 1, element: 'water',   tribe: 'fish',
-      baseAtk: 27, baseHp: 130, baseSpd: 17, img: '', emoji: '🦈',
-      evos: [
-        { name: '覇海メガロドン', atk: 44, hp: 210, spd: 22, img: '', emoji: '🌊' }
-      ]
-    },
-    { id: 'b_rex',     name: '紅蓮ティラノ',   rank: 'B', maxEvo: 0, element: 'fire',    tribe: 'dragon',  baseAtk: 38, baseHp: 220, baseSpd: 16, img: '', emoji: '🔥', evos: [] },
-    {
-      id: 'b_mecha',   name: '蒼穹メカ',       rank: 'B', maxEvo: 1, element: 'wind',    tribe: 'machine',
-      baseAtk: 36, baseHp: 210, baseSpd: 20, img: '', emoji: '🛸',
-      evos: [
-        { name: '蒼穹機神アーク', atk: 58, hp: 330, spd: 26, img: '', emoji: '🚀' }
-      ]
-    },
-    { id: 'a_seraph',  name: '大天使セラフ',   rank: 'A', maxEvo: 0, element: 'thunder', tribe: 'angel',   baseAtk: 54, baseHp: 320, baseSpd: 25, img: '', emoji: '✨', evos: [] },
-    { id: 'a_lucifer', name: '魔王ルシファー', rank: 'A', maxEvo: 0, element: 'fire',    tribe: 'demon',   baseAtk: 56, baseHp: 310, baseSpd: 24, img: '', emoji: '👿', evos: [] },
-    { id: 's_bahamut', name: '星竜バハムート', rank: 'S', maxEvo: 0, element: 'earth',   tribe: 'dragon',  baseAtk: 85, baseHp: 500, baseSpd: 28, img: '', emoji: '🌌', evos: [] }
+    { id: 'c_seraphmini', name: 'セラフィム・ミニ', rank: 'C', maxEvo: 0, element: 'wind',    tribe: 'angel',   baseAtk: 26, baseHp: 160, baseSpd: 21, img: 'images/seraphmini.png', emoji: '🪽', evos: [] },
+    { id: 'c_golem',      name: 'アイアンゴーレム', rank: 'C', maxEvo: 0, element: 'thunder', tribe: 'machine', baseAtk: 29, baseHp: 210, baseSpd: 10, img: 'images/irongolem.png',  emoji: '🗿', evos: [] },
+
+    // --- ガチャ排出：Bランク（1体） ---
+    { id: 'b_yggdrasil',  name: 'ユグドラシル',     rank: 'B', maxEvo: 0, element: 'earth',   tribe: 'angel',   baseAtk: 42, baseHp: 250, baseSpd: 20, img: 'images/yggdrasil.png',  emoji: '🌳', evos: [] },
+
+    // --- ガチャ排出：Sランク（1体） ---
+    { id: 's_bahamut',    name: '星竜バハムート',   rank: 'S', maxEvo: 0, element: 'earth',   tribe: 'dragon',  baseAtk: 85, baseHp: 500, baseSpd: 28, img: 'images/bahamut.png',    emoji: '🌌', evos: [] }
   ];
 
   const RPG_AREAS = [
@@ -2488,7 +2503,7 @@
     const hp = (evoData && evoData.hp !== undefined) ? evoData.hp : Math.round((master.baseHp || 60) * mult);
     const spd = (evoData && evoData.spd !== undefined) ? evoData.spd : Math.round((master.baseSpd || 10) + evoLv * 4);
 
-    const canEvo = master.maxEvo > evoLv && curRankIdx < maxRankIdx;
+    const canEvo = ENABLE_RPG_EVOLUTION && master.maxEvo > evoLv && curRankIdx < maxRankIdx;
     const evoCoinCost = (curRankIdx + 1) * 180;
     return { master, owned, name, img, emoji, curRank, cost, atk, hp, spd, canEvo, evoCoinCost };
   }
@@ -2695,15 +2710,21 @@
       return;
     }
 
-    // ランク抽選（F:30%, E:25%, D:20%, C:13%, B:7%, A:4%, S:1%）
-    const r = Math.random() * 100;
-    let targetRank = 'F';
-    if (r < 1) targetRank = 'S';
-    else if (r < 5) targetRank = 'A';
-    else if (r < 12) targetRank = 'B';
-    else if (r < 25) targetRank = 'C';
-    else if (r < 45) targetRank = 'D';
-    else if (r < 70) targetRank = 'E';
+    // ランク別の排出重み（キャラが存在するランクのみ自動で抽選対象にする）
+    const rankWeights = { F: 50, E: 30, D: 20, C: 0, B: 0, A: 0, S: 0 };
+    const availableRanks = Object.keys(rankWeights).filter(rk =>
+      RPG_CHAR_MASTER.some(c => c.rank === rk)
+    );
+    const totalWeight = availableRanks.reduce((sum, rk) => sum + rankWeights[rk], 0);
+    let roll = Math.random() * totalWeight;
+    let targetRank = availableRanks[0] || 'F';
+    for (const rk of availableRanks) {
+      roll -= rankWeights[rk];
+      if (roll <= 0) {
+        targetRank = rk;
+        break;
+      }
+    }
 
     const pool = RPG_CHAR_MASTER.filter(c => c.rank === targetRank);
     const picked = pool[Math.floor(Math.random() * pool.length)] || RPG_CHAR_MASTER[0];
@@ -2712,7 +2733,7 @@
     let msg = '';
     if (rpgState.ownedChars[picked.id]) {
       rpgState.ownedChars[picked.id].shards = (rpgState.ownedChars[picked.id].shards || 0) + 1;
-      msg = `🎰 ガチャ結果：【${picked.rank}】${picked.emoji} ${picked.name}\nすでに所持しているため「進化のカケラ×1」に変換されました！`;
+      msg = `🎰 ガチャ結果：【${picked.rank}】${picked.emoji} ${picked.name}\nすでに所持しているため「カケラ×1」に変換されました！`;
     } else {
       rpgState.ownedChars[picked.id] = { evo: 0, shards: 0 };
       msg = `🎰 ガチャ結果：【${picked.rank}】${picked.emoji} ${picked.name}（${RPG_ELEMENTS[picked.element].name} / ${RPG_TRIBES[picked.tribe].name}）を新しく仲間にしました！`;
@@ -2721,6 +2742,7 @@
     alert(msg);
     renderRpg();
   }
+
 
   function stopRpgLoop() {
     if (rpgTimerId) { clearInterval(rpgTimerId); rpgTimerId = null; }
