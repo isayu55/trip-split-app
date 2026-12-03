@@ -297,7 +297,12 @@
     .rpg-popup-meta { font-size: 0.82rem; color: #475569; margin-bottom: 10px; }
     .rpg-popup-stats { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px; font-size: 0.82rem; font-weight: bold; margin-bottom: 12px; }
     .rpg-popup-note { font-size: 0.82rem; color: #b45309; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 8px; margin-bottom: 12px; }
-  </style>
+
+    /* RPGメニューバーをタブ数に応じて自動均等幅にする */
+    .rpg-menu-bar { display: flex; gap: 4px; }
+    .rpg-menu-btn { flex: 1; }
+
+</style>
 </head>
 <body>
 
@@ -2262,6 +2267,10 @@
   // キャラクターマスター
   // evos: 進化1回目(index 0)、進化2回目(index 1)の名前・ステータス・画像を個別指定可能
   const ENABLE_RPG_EVOLUTION = false;
+  const ENABLE_RPG_BOSS = false;
+  const ENABLE_RPG_CAFE = false;
+  const ENABLE_RPG_DEX = false;
+
   const RPG_CHAR_MASTER = [
     // --- 初期選択 Fランク 5体（5属性バラバラ） ---
     {
@@ -2576,6 +2585,7 @@
   }
 
   function spawnRpgEnemy(isBoss) {
+    if (!ENABLE_RPG_BOSS) isBoss = false;
     const area = RPG_AREAS[rpgState.areaIdx] || RPG_AREAS[0];
     rpgIsBoss = isBoss;
     rpgEnemyMaxHp = isBoss ? area.hp * 4 : area.hp;
@@ -2615,16 +2625,21 @@
     if (rpgEnemyHp <= 0) {
       const gainCoin = Math.round(area.reward * (rpgIsBoss ? 4 : 1) * furnCoinMult);
       rpgState.coins += gainCoin;
-      const ingKey = area.dropIng;
-      const ingQty = rpgIsBoss ? 3 : 1;
-      rpgState.ingredients[ingKey] = (rpgState.ingredients[ingKey] || 0) + ingQty;
+
+      let ingLog = '';
+      if (ENABLE_RPG_CAFE) {
+        const ingKey = area.dropIng;
+        const ingQty = rpgIsBoss ? 3 : 1;
+        rpgState.ingredients[ingKey] = (rpgState.ingredients[ingKey] || 0) + ingQty;
+        ingLog = ` / ${RPG_INGREDIENTS[ingKey].icon}×${ingQty}`;
+      }
 
       let extraLog = '';
-      if ((rpgIsBoss || Math.random() < 0.18) && !rpgState.relics.includes(area.dropRelic)) {
+      if (ENABLE_RPG_DEX && (rpgIsBoss || Math.random() < 0.18) && !rpgState.relics.includes(area.dropRelic)) {
         rpgState.relics.push(area.dropRelic);
         extraLog += ` 📖お宝「${RPG_RELICS[area.dropRelic].name}」発見！`;
       }
-      if (rpgIsBoss) {
+      if (ENABLE_RPG_BOSS && rpgIsBoss) {
         if (rpgState.areaIdx + 1 < RPG_AREAS.length && rpgState.maxAreaIdx < rpgState.areaIdx + 1) {
           rpgState.maxAreaIdx = rpgState.areaIdx + 1;
           extraLog += ` 🗺新エリア解放！`;
@@ -2638,11 +2653,10 @@
           extraLog += ` ✨スキル「星々の加護」習得！`;
         }
       }
-      rpgLogMsg = `${rpgIsBoss ? area.boss : area.enemy}を撃破！ +${gainCoin}G / ${RPG_INGREDIENTS[ingKey].icon}×${ingQty}${extraLog}`;
+      rpgLogMsg = `${rpgIsBoss ? area.boss : area.enemy}を撃破！ +${gainCoin}G${ingLog}${extraLog}`;
       spawnRpgEnemy(false);
       saveRpgState(rpgIsBoss);
     } else {
-      // 敵の反撃（オート攻撃時のみ）
       if (!isManualTap) {
         const enemyAtk = Math.max(2, Math.round(area.hp * (rpgIsBoss ? 0.14 : 0.06)));
         rpgPartyHp = Math.max(0, rpgPartyHp - enemyAtk);
@@ -2657,6 +2671,7 @@
     }
     renderRpg();
   }
+
 
   function evolveRpgChar(charId) {
     const info = getCharRuntimeInfo(charId);
@@ -2886,13 +2901,20 @@
     const area = RPG_AREAS[rpgState.areaIdx];
     const { furnCoinMult } = getRpgTotalStats();
     const coins = Math.max(10, Math.round((cappedSec / 8) * area.reward * 0.5 * furnCoinMult));
-    const ingQty = Math.max(1, Math.floor(cappedSec / 90));
     rpgState.coins += coins;
-    rpgState.ingredients[area.dropIng] = (rpgState.ingredients[area.dropIng] || 0) + ingQty;
+
+    let ingMsg = '';
+    if (ENABLE_RPG_CAFE) {
+      const ingQty = Math.max(1, Math.floor(cappedSec / 90));
+      rpgState.ingredients[area.dropIng] = (rpgState.ingredients[area.dropIng] || 0) + ingQty;
+      ingMsg = `\n・${RPG_INGREDIENTS[area.dropIng].icon} ${RPG_INGREDIENTS[area.dropIng].name} ×${ingQty}`;
+    }
+
     saveRpgState(true);
-    alert(`🎁 放置報酬（${Math.floor(cappedSec / 60)}分${cappedSec % 60}秒分）\n・+${coins.toLocaleString()} コイン\n・${RPG_INGREDIENTS[area.dropIng].icon} ${RPG_INGREDIENTS[area.dropIng].name} ×${ingQty}`);
+    alert(`🎁 放置報酬（${Math.floor(cappedSec / 60)}分${cappedSec % 60}秒分）\n・+${coins.toLocaleString()} コイン${ingMsg}`);
     renderRpg();
   }
+
 
   function getRpgLevelUpCost() {
     // 従来の10倍（Lv1→2: 450G, Lv2→3: 900G, Lv3→4: 1,350G ...）
@@ -2958,6 +2980,7 @@
   }
 
   function switchRpgView(view) {
+    if ((!ENABLE_RPG_CAFE && view === 'cafe') || (!ENABLE_RPG_DEX && view === 'dex')) return;
     rpgView = view;
     ['battle', 'party', 'cafe', 'room', 'dex'].forEach(v => {
       const btn = document.getElementById('rpgNav' + v.charAt(0).toUpperCase() + v.slice(1));
@@ -2965,7 +2988,6 @@
     });
     renderRpg();
   }
-
   function renderRpgCharIconHtml(img, emoji, name) {
     if (img) {
       return `<img class="rpg-char-icon" src="${escapeHtml(img)}" alt="${escapeHtml(name)}" onerror="this.outerHTML='<span class=\\'rpg-char-emoji-fallback\\'>${emoji}</span>'">`;
@@ -2979,6 +3001,14 @@
     const areaEl = document.getElementById('rpgContentArea');
     const statusBar = document.getElementById('rpgStatusBar');
     if (!areaEl) return;
+    const cafeBtn = document.getElementById('rpgNavCafe');
+    const dexBtn = document.getElementById('rpgNavDex');
+    if (cafeBtn) cafeBtn.style.display = ENABLE_RPG_CAFE ? '' : 'none';
+    if (dexBtn) dexBtn.style.display = ENABLE_RPG_DEX ? '' : 'none';
+    if ((!ENABLE_RPG_CAFE && rpgView === 'cafe') || (!ENABLE_RPG_DEX && rpgView === 'dex')) {
+      rpgView = 'battle';
+    }
+
 
     // 初回：Fランク5体から相棒を選択
     if (!rpgState.starterPicked) {
@@ -3039,7 +3069,7 @@
         <div class="rpg-stage">
           <div class="rpg-stage-top">
             <span>🗺 ${area.name} <span class="rpg-badge ${areaElInfo.cls}">${areaElInfo.icon}${areaElInfo.name}</span></span>
-            <button type="button" class="rpg-mini-btn" style="background:#ef4444;" onclick="spawnRpgEnemy(true); renderRpg();">😈 ボス戦</button>
+            ${ENABLE_RPG_BOSS ? '<button type="button" class="rpg-mini-btn" style="background:#ef4444;" onclick="spawnRpgEnemy(true); renderRpg();">😈 ボス戦</button>' : ''}
           </div>
           <div class="rpg-battle-row">
             <div class="rpg-party-side" style="flex-wrap:wrap; max-width:60%;">${partySprites}</div>
