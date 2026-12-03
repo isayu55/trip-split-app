@@ -283,7 +283,20 @@
     .rpg-card-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
     .rpg-char-icon { width: 48px; height: 48px; object-fit: contain; border-radius: 6px; flex-shrink: 0; background: #f8fafc; }
     .rpg-char-emoji-fallback { width: 48px; height: 48px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.8rem; border-radius: 6px; flex-shrink: 0; background: #f1f5f9; }
-
+    /* RPG キャラ獲得・初期選択 ドアップ演出モーダル */
+    .rpg-popup-content { text-align: center; max-width: 340px; padding: 22px 18px; animation: rpgPopIn 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+    @keyframes rpgPopIn {
+      0% { transform: scale(0.72); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .rpg-popup-kicker { font-size: 0.85rem; font-weight: bold; color: #6366f1; margin-bottom: 10px; }
+    .rpg-popup-img-wrap { display: flex; justify-content: center; align-items: center; margin: 8px 0 14px; }
+    .rpg-popup-img { width: 190px; height: 190px; object-fit: contain; image-rendering: pixelated; border-radius: 12px; }
+    .rpg-popup-emoji { width: 190px; height: 190px; display: inline-flex; align-items: center; justify-content: center; font-size: 6.5rem; background: #f1f5f9; border-radius: 16px; }
+    .rpg-popup-name { font-size: 1.25rem; font-weight: bold; margin: 6px 0 4px; color: #0f172a; }
+    .rpg-popup-meta { font-size: 0.82rem; color: #475569; margin-bottom: 10px; }
+    .rpg-popup-stats { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px; font-size: 0.82rem; font-weight: bold; margin-bottom: 12px; }
+    .rpg-popup-note { font-size: 0.82rem; color: #b45309; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 8px; margin-bottom: 12px; }
   </style>
 </head>
 <body>
@@ -622,6 +635,21 @@
       <button type="button" class="del-btn" style="flex:1; padding:12px;" id="lightboxDelBtn" onclick="deleteCurrentLightboxPhoto()">削除</button>
     </div>
   </div>
+
+  <!-- RPG キャラ獲得・初期選択 ドアップモーダル -->
+  <div id="rpgCharPopupModal" class="modal-overlay" onclick="if(event.target===this) closeRpgCharPopup()">
+    <div class="modal-content rpg-popup-content">
+      <div id="rpgPopupKicker" class="rpg-popup-kicker"></div>
+      <div id="rpgPopupVisual" class="rpg-popup-img-wrap"></div>
+      <div id="rpgPopupBadges"></div>
+      <div id="rpgPopupName" class="rpg-popup-name"></div>
+      <div id="rpgPopupMeta" class="rpg-popup-meta"></div>
+      <div id="rpgPopupStats" class="rpg-popup-stats"></div>
+      <div id="rpgPopupNote" class="rpg-popup-note" style="display:none;"></div>
+      <button type="button" onclick="closeRpgCharPopup()">OK！</button>
+    </div>
+  </div>
+
 
 <script>
   // ★ここにGASのウェブアプリURLを貼り付ける
@@ -2677,6 +2705,54 @@
     return 1.0;
   }
 
+  function openRpgCharPopup(charId, mode) {
+    const info = getCharRuntimeInfo(charId);
+    if (!info) return;
+    const el = RPG_ELEMENTS[info.master.element];
+    const tr = RPG_TRIBES[info.master.tribe];
+
+    const kickerMap = {
+      starter:   '🌟 最初の相棒が決定しました！',
+      gacha_new: '🎰 ガチャ結果：新しい仲間が加入！',
+      gacha_dup: '🎰 ガチャ結果：被りボーナス！'
+    };
+    document.getElementById('rpgPopupKicker').innerText = kickerMap[mode] || '✨ キャラクター獲得！';
+
+    const visualEl = document.getElementById('rpgPopupVisual');
+    if (info.img) {
+      visualEl.innerHTML = `<img class="rpg-popup-img" src="${escapeHtml(info.img)}" alt="${escapeHtml(info.name)}" onerror="this.outerHTML='<span class=\\'rpg-popup-emoji\\'>${info.emoji}</span>'">`;
+    } else {
+      visualEl.innerHTML = `<span class="rpg-popup-emoji">${info.emoji}</span>`;
+    }
+
+    document.getElementById('rpgPopupBadges').innerHTML = `
+      <span class="rpg-badge rk-${info.curRank}">${info.curRank}ランク</span>
+      <span class="rpg-badge ${el.cls}">${el.icon}${el.name}</span>
+    `;
+    document.getElementById('rpgPopupName').innerText = info.name;
+    document.getElementById('rpgPopupMeta').innerText = `${tr.name}（${tr.bonus}）`;
+    document.getElementById('rpgPopupStats').innerHTML = `
+      <span>❤️ HP ${info.hp}</span>
+      <span>⚔️ 攻撃 ${info.atk}</span>
+      <span>💨 素早さ ${info.spd}</span>
+      <span>⚖️ コスト ${info.cost}</span>
+    `;
+
+    const noteEl = document.getElementById('rpgPopupNote');
+    if (mode === 'gacha_dup') {
+      noteEl.style.display = 'block';
+      noteEl.innerText = `すでに所持しているため「進化のカケラ ×1」に変換されました！（合計: ${info.owned.shards}個）`;
+    } else {
+      noteEl.style.display = 'none';
+      noteEl.innerText = '';
+    }
+
+    document.getElementById('rpgCharPopupModal').style.display = 'flex';
+  }
+
+  function closeRpgCharPopup() {
+    document.getElementById('rpgCharPopupModal').style.display = 'none';
+  }
 
   function pickStarterChar(charId) {
     rpgState.starterPicked = true;
@@ -2687,28 +2763,7 @@
     saveRpgState(true);
     renderRpg();
     startRpgLoop();
-  }
-
-
-  function togglePartyMember(charId) {
-    const idx = rpgState.partyIds.indexOf(charId);
-    if (idx >= 0) {
-      if (rpgState.partyIds.length <= 1) {
-        alert('パーティには最低1体必要です');
-        return;
-      }
-      rpgState.partyIds.splice(idx, 1);
-    } else {
-      const info = getCharRuntimeInfo(charId);
-      const nextCost = getCurrentPartyCost() + (info ? info.cost : 0);
-      if (nextCost > getMaxPartyCost()) {
-        alert(`コスト上限（${getMaxPartyCost()}）を超えます！レベルを上げて最大コストを増やしてください。`);
-        return;
-      }
-      rpgState.partyIds.push(charId);
-    }
-    saveRpgState(true);
-    renderRpg();
+    openRpgCharPopup(charId, 'starter');
   }
 
   function pullDailyGacha() {
@@ -2738,18 +2793,89 @@
     const picked = pool[Math.floor(Math.random() * pool.length)] || RPG_CHAR_MASTER[0];
 
     rpgState.lastGachaDay = todayKey;
-    let msg = '';
-    if (rpgState.ownedChars[picked.id]) {
+    const isDup = Boolean(rpgState.ownedChars[picked.id]);
+    if (isDup) {
       rpgState.ownedChars[picked.id].shards = (rpgState.ownedChars[picked.id].shards || 0) + 1;
-      msg = `🎰 ガチャ結果：【${picked.rank}】${picked.emoji} ${picked.name}\nすでに所持しているため「カケラ×1」に変換されました！`;
     } else {
       rpgState.ownedChars[picked.id] = { evo: 0, shards: 0 };
-      msg = `🎰 ガチャ結果：【${picked.rank}】${picked.emoji} ${picked.name}（${RPG_ELEMENTS[picked.element].name} / ${RPG_TRIBES[picked.tribe].name}）を新しく仲間にしました！`;
     }
     saveRpgState(true);
-    alert(msg);
+    renderRpg();
+    openRpgCharPopup(picked.id, isDup ? 'gacha_dup' : 'gacha_new');
+  }
+
+  // function pickStarterChar(charId) {
+  //   rpgState.starterPicked = true;
+  //   rpgState.ownedChars[charId] = { evo: 0, shards: 0 };
+  //   rpgState.partyIds = [charId];
+  //   rpgLogMsg = `🎉 最初の相棒が決定しました！冒険スタート！`;
+  //   spawnRpgEnemy(false);
+  //   saveRpgState(true);
+  //   renderRpg();
+  //   startRpgLoop();
+  // }
+
+
+  function togglePartyMember(charId) {
+    const idx = rpgState.partyIds.indexOf(charId);
+    if (idx >= 0) {
+      if (rpgState.partyIds.length <= 1) {
+        alert('パーティには最低1体必要です');
+        return;
+      }
+      rpgState.partyIds.splice(idx, 1);
+    } else {
+      const info = getCharRuntimeInfo(charId);
+      const nextCost = getCurrentPartyCost() + (info ? info.cost : 0);
+      if (nextCost > getMaxPartyCost()) {
+        alert(`コスト上限（${getMaxPartyCost()}）を超えます！レベルを上げて最大コストを増やしてください。`);
+        return;
+      }
+      rpgState.partyIds.push(charId);
+    }
+    saveRpgState(true);
     renderRpg();
   }
+
+  // function pullDailyGacha() {
+  //   const todayKey = getGachaDayKey();
+  //   if (rpgState.lastGachaDay === todayKey) {
+  //     alert('本日の無料ガチャはすでに引きました！（毎朝5時にリセットされます）');
+  //     return;
+  //   }
+
+  //   // ランク別の排出重み（キャラが存在するランクのみ自動で抽選対象にする）
+  //   const rankWeights = { F: 50, E: 30, D: 20, C: 0, B: 0, A: 0, S: 0 };
+  //   const availableRanks = Object.keys(rankWeights).filter(rk =>
+  //     RPG_CHAR_MASTER.some(c => c.rank === rk)
+  //   );
+  //   const totalWeight = availableRanks.reduce((sum, rk) => sum + rankWeights[rk], 0);
+  //   let roll = Math.random() * totalWeight;
+  //   let targetRank = availableRanks[0] || 'F';
+  //   for (const rk of availableRanks) {
+  //     roll -= rankWeights[rk];
+  //     if (roll <= 0) {
+  //       targetRank = rk;
+  //       break;
+  //     }
+  //   }
+
+  //   const pool = RPG_CHAR_MASTER.filter(c => c.rank === targetRank);
+  //   const picked = pool[Math.floor(Math.random() * pool.length)] || RPG_CHAR_MASTER[0];
+
+  //   rpgState.lastGachaDay = todayKey;
+  //   let msg = '';
+  //   if (rpgState.ownedChars[picked.id]) {
+  //     rpgState.ownedChars[picked.id].shards = (rpgState.ownedChars[picked.id].shards || 0) + 1;
+  //     msg = `🎰 ガチャ結果：【${picked.rank}】${picked.emoji} ${picked.name}\nすでに所持しているため「カケラ×1」に変換されました！`;
+  //   } else {
+  //     rpgState.ownedChars[picked.id] = { evo: 0, shards: 0 };
+  //     msg = `🎰 ガチャ結果：【${picked.rank}】${picked.emoji} ${picked.name}（${RPG_ELEMENTS[picked.element].name} / ${RPG_TRIBES[picked.tribe].name}）を新しく仲間にしました！`;
+  //   }
+  //   saveRpgState(true);
+  //   alert(msg);
+  //   renderRpg();
+  // }
 
 
   function claimRpgIdleReward() {
@@ -2768,8 +2894,13 @@
     renderRpg();
   }
 
+  function getRpgLevelUpCost() {
+    // 従来の10倍（Lv1→2: 450G, Lv2→3: 900G, Lv3→4: 1,350G ...）
+    return rpgState.partyLevel * 450;
+  }
+
   function levelUpRpgParty() {
-    const cost = rpgState.partyLevel * 45;
+    const cost = getRpgLevelUpCost();
     if (rpgState.coins < cost) return;
     rpgState.coins -= cost;
     rpgState.partyLevel++;
@@ -2777,6 +2908,7 @@
     saveRpgState(true);
     renderRpg();
   }
+
 
   function changeRpgArea(idx) {
     if (idx < 0 || idx > rpgState.maxAreaIdx) return;
@@ -2889,7 +3021,7 @@
 
     if (rpgView === 'battle') {
       const hpPct = Math.round((rpgEnemyHp / rpgEnemyMaxHp) * 100);
-      const lvCost = rpgState.partyLevel * 45;
+      const lvCost = getRpgLevelUpCost();
       const areaElInfo = RPG_ELEMENTS[area.element];
       const partySprites = rpgState.partyIds.map(cid => {
         const info = getCharRuntimeInfo(cid);
