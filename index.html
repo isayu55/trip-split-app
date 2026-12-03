@@ -2311,6 +2311,19 @@
     { from: 'orb_up',  fromQty: 5, to: 'star_shard', toQty: 1 }
   ];
 
+    // 素材マスター（強化素材4段階＋属性進化オーブ5種）
+  const RPG_MATERIALS = {
+    stone:       { name: '強化の小石',   icon: '🪨', cat: 'upgrade', rarity: 'コモン (F〜E)' },
+    crystal:     { name: '強化の結晶',   icon: '💎', cat: 'upgrade', rarity: 'レア (D〜C)' },
+    orb_up:      { name: '強化の宝玉',   icon: '🌟', cat: 'upgrade', rarity: 'SR (B〜A)' },
+    star_shard:  { name: '星の欠片',     icon: '🌈', cat: 'upgrade', rarity: 'UR (S)' },
+    evo_fire:    { name: '火のオーブ',   icon: '🔥', cat: 'evo', rarity: '火進化素材' },
+    evo_water:   { name: '水のオーブ',   icon: '💧', cat: 'evo', rarity: '水進化素材' },
+    evo_wind:    { name: '風のオーブ',   icon: '🌪️', cat: 'evo', rarity: '風進化素材' },
+    evo_earth:   { name: '土のオーブ',   icon: '⛰️', cat: 'evo', rarity: '土進化素材' },
+    evo_thunder: { name: '雷のオーブ',   icon: '⚡', cat: 'evo', rarity: '雷進化素材' }
+  };
+
   // デイリーミッション（毎朝5時リセット）
   const RPG_DAILY_MISSIONS = [
     { id: 'kill15',   title: '敵を15体倒す',         key: 'kills',     target: 15, rewardText: '🪨小石×5 ＋ 300G',  reward: { coins: 300, mats: { stone: 5 } } },
@@ -2318,6 +2331,8 @@
     { id: 'boss1',    title: 'ボスを1体倒す',         key: 'bossKills', target: 1,  rewardText: '🌟宝玉×1 ＋ 800G',  reward: { coins: 800, mats: { orb_up: 1 } } },
     { id: 'all3',     title: '上の任務をすべて達成',  key: 'claimed3',  target: 3,  rewardText: '🎟️ガチャ券×1',      reward: { tickets: 1 } }
   ];
+
+  
 
   const RPG_CHAR_MASTER = [
     // --- 初期選択 Fランク 5体（5属性バラバラ） ---
