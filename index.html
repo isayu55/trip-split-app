@@ -806,11 +806,17 @@
       if (data.rpgSaves && currentUser && data.rpgSaves[currentUser]) {
         try {
           const cloudState = Object.assign(createDefaultRpgState(), JSON.parse(data.rpgSaves[currentUser]));
-          if (!rpgState || (cloudState.lastTick || 0) > (rpgState.lastTick || 0)) {
+          const shouldApply = !rpgState
+            || (!rpgState.starterPicked && cloudState.starterPicked)
+            || (cloudState.lastTick || 0) > (rpgState.lastTick || 0);
+          if (shouldApply) {
             rpgState = cloudState;
             localStorage.setItem(getRpgSaveKey(), JSON.stringify(rpgState));
             spawnRpgEnemy(false);
             renderRpg();
+            if (activeTab === 'game' && currentGameMode === 'rpg' && rpgState.starterPicked) {
+              startRpgLoop();
+            }
           }
         } catch (err) {}
       }
@@ -2465,7 +2471,7 @@
       cookedRecipes: [],
       unlockedSkills: ['none', 'power'],
       equippedSkill: 'none',
-      lastTick: Date.now()
+      lastTick: 0
     };
   }
 
