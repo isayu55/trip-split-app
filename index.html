@@ -279,6 +279,10 @@
     .rpg-starter-grid { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 8px; }
     .rpg-gacha-banner { background: linear-gradient(135deg, #6366f1 0%, #ec4899 100%); color: #fff; border-radius: 10px; padding: 12px; text-align: center; margin-bottom: 10px; }
     .rpg-cost-bar { font-size: 0.8rem; font-weight: bold; background: #eef6ff; border: 1px solid #bfdbfe; color: #1e40af; padding: 6px 10px; border-radius: 8px; margin-bottom: 8px; display: flex; justify-content: space-between; }
+    /* RPG キャラカード内アイコン */
+    .rpg-card-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .rpg-char-icon { width: 48px; height: 48px; object-fit: contain; border-radius: 6px; flex-shrink: 0; background: #f8fafc; }
+    .rpg-char-emoji-fallback { width: 48px; height: 48px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.8rem; border-radius: 6px; flex-shrink: 0; background: #f1f5f9; }
 
   </style>
 </head>
@@ -2229,11 +2233,12 @@
 
   // キャラクターマスター
   // evos: 進化1回目(index 0)、進化2回目(index 1)の名前・ステータス・画像を個別指定可能
+  const ENABLE_RPG_EVOLUTION = false;
   const RPG_CHAR_MASTER = [
     // --- 初期選択 Fランク 5体（5属性バラバラ） ---
     {
       id: 'f_fire', name: '戦士アレス', rank: 'F', maxEvo: 2, element: 'fire', tribe: 'warrior',
-      baseAtk: 10, baseHp: 60, baseSpd: 12, img: 'images/char1.jpg', emoji: '🦊', starter: true,
+      baseAtk: 10, baseHp: 60, baseSpd: 12, img: 'images/char_ares_evo0.jpg', emoji: '🦊', starter: true,
       evos: [
         { name: '炎剣士アレス',   atk: 16, hp: 95,  spd: 15, img: '', emoji: '⚔️' },
         { name: '紅蓮騎士アレス', atk: 25, hp: 145, spd: 19, img: '', emoji: '🔥' }
@@ -2241,7 +2246,7 @@
     },
     {
       id: 'f_water', name: 'クラゲ少女', rank: 'F', maxEvo: 2, element: 'water', tribe: 'fish',
-      baseAtk: 10, baseHp: 65, baseSpd: 11, img: 'images/char2.jpg', emoji: '🐡', starter: true,
+      baseAtk: 10, baseHp: 65, baseSpd: 11, img: 'images/char_jellyfish_evo0.jpg', emoji: '🐡', starter: true,
       evos: [
         { name: 'クラゲ姫', atk: 15, hp: 105, spd: 14, img: '', emoji: '🪼' },
         { name: 'クラゲ女王', atk: 24, hp: 160, spd: 18, img: '', emoji: '👑' }
@@ -2249,7 +2254,7 @@
     },
     {
       id: 'f_wind', name: 'ピースケ', rank: 'F', maxEvo: 2, element: 'wind', tribe: 'bird',
-      baseAtk: 10, baseHp: 50, baseSpd: 18, img: 'images/char3.jpg', emoji: '🐤', starter: true,
+      baseAtk: 10, baseHp: 50, baseSpd: 18, img: 'images/char_peasuke_evo0.jpg', emoji: '🐤', starter: true,
       evos: [
         { name: 'ピーエモン',   atk: 15, hp: 80,  spd: 24, img: '', emoji: '🦅' },
         { name: 'ピーザムライ', atk: 24, hp: 120, spd: 32, img: '', emoji: '🕊️' }
@@ -2257,7 +2262,7 @@
     },
     {
       id: 'f_earth', name: 'ポチ', rank: 'F', maxEvo: 2, element: 'earth', tribe: 'beast',
-      baseAtk: 11, baseHp: 62, baseSpd: 14, img: '', emoji: '🐶', starter: true,
+      baseAtk: 11, baseHp: 62, baseSpd: 14, img: 'images/char_pochi_evo0.jpg', emoji: '🐶', starter: true,
       evos: [
         { name: '番犬ポチ',     atk: 17, hp: 100, spd: 18, img: '', emoji: '🐺' },
         { name: '大地狼フェンリル', atk: 27, hp: 155, spd: 23, img: '', emoji: '🐾' }
@@ -2265,7 +2270,7 @@
     },
     {
       id: 'f_thunder', name: 'ロボボ', rank: 'F', maxEvo: 2, element: 'thunder', tribe: 'machine',
-      baseAtk: 11, baseHp: 70, baseSpd: 10, img: '', emoji: '🤖', starter: true,
+      baseAtk: 11, baseHp: 70, baseSpd: 10, img: 'images/char_robobo_evo0.jpg', emoji: '🤖', starter: true,
       evos: [
         { name: '雷装ロボボMk2', atk: 17, hp: 115, spd: 13, img: '', emoji: '🦾' },
         { name: '超電神ロボボΩ', atk: 27, hp: 175, spd: 17, img: '', emoji: '⚡' }
@@ -2678,9 +2683,12 @@
     rpgState.ownedChars[charId] = { evo: 0, shards: 0 };
     rpgState.partyIds = [charId];
     rpgLogMsg = `🎉 最初の相棒が決定しました！冒険スタート！`;
+    spawnRpgEnemy(false);
     saveRpgState(true);
     renderRpg();
+    startRpgLoop();
   }
+
 
   function togglePartyMember(charId) {
     const idx = rpgState.partyIds.indexOf(charId);
@@ -2743,10 +2751,6 @@
     renderRpg();
   }
 
-
-  function stopRpgLoop() {
-    if (rpgTimerId) { clearInterval(rpgTimerId); rpgTimerId = null; }
-  }
 
   function claimRpgIdleReward() {
     if (!rpgState || !rpgState.starterPicked) return;
@@ -2830,6 +2834,14 @@
     renderRpg();
   }
 
+  function renderRpgCharIconHtml(img, emoji, name) {
+    if (img) {
+      return `<img class="rpg-char-icon" src="${escapeHtml(img)}" alt="${escapeHtml(name)}" onerror="this.outerHTML='<span class=\\'rpg-char-emoji-fallback\\'>${emoji}</span>'">`;
+    }
+    return `<span class="rpg-char-emoji-fallback">${emoji}</span>`;
+  }
+
+
   function renderRpg() {
     if (!rpgState) return;
     const areaEl = document.getElementById('rpgContentArea');
@@ -2845,11 +2857,14 @@
         <div class="rpg-starter-grid">
           ${starters.map(c => `
             <div class="rpg-item-card">
-              <div>
-                <span class="rpg-badge rk-F">F</span>
-                <span class="rpg-badge ${RPG_ELEMENTS[c.element].cls}">${RPG_ELEMENTS[c.element].icon}${RPG_ELEMENTS[c.element].name}</span>
-                <strong>${c.emoji} ${c.name}</strong>
-                <small>種族: ${RPG_TRIBES[c.tribe].name} ／ コスト: 2 ／ 基礎攻撃: ${c.baseAtk}</small>
+              <div class="rpg-card-left">
+                ${renderRpgCharIconHtml(c.img, c.emoji, c.name)}
+                <div>
+                  <span class="rpg-badge rk-F">F</span>
+                  <span class="rpg-badge ${RPG_ELEMENTS[c.element].cls}">${RPG_ELEMENTS[c.element].icon}${RPG_ELEMENTS[c.element].name}</span>
+                  <strong>${escapeHtml(c.name)}</strong>
+                  <small>${RPG_TRIBES[c.tribe].name} ／ HP:${c.baseHp} 攻:${c.baseAtk} 速:${c.baseSpd} ／ コスト:2</small>
+                </div>
               </div>
               <button type="button" class="rpg-mini-btn btn-green" onclick="pickStarterChar('${c.id}')">選ぶ</button>
             </div>
@@ -2858,6 +2873,7 @@
       `;
       return;
     }
+
 
     const area = RPG_AREAS[rpgState.areaIdx];
     const { totalAtk, totalHp, avgSpd } = getRpgTotalStats(area.element);
@@ -2912,7 +2928,7 @@
     } else if (rpgView === 'party') {
       const canGacha = rpgState.lastGachaDay !== getGachaDayKey();
       const ownedList = Object.keys(rpgState.ownedChars).map(cid => getCharRuntimeInfo(cid)).filter(Boolean);
-      const listHtml = ownedList.map(info => {
+        const listHtml = ownedList.map(info => {
         const inParty = rpgState.partyIds.includes(info.master.id);
         const el = RPG_ELEMENTS[info.master.element];
         const tr = RPG_TRIBES[info.master.tribe];
@@ -2921,11 +2937,14 @@
           : '';
         return `
           <div class="rpg-item-card" style="${inParty ? 'border-color:#0066cc; background:#f0f7ff;' : ''}">
-            <div>
-              <span class="rpg-badge rk-${info.curRank}">${info.curRank}</span>
-              <span class="rpg-badge ${el.cls}">${el.icon}${el.name}</span>
-              <strong>${info.emoji} ${escapeHtml(info.name)}</strong>
-              <small>${tr.name} ／ HP:${info.hp} 攻:${info.atk} 速:${info.spd} ／ コスト:${info.cost}${info.owned.shards ? ' ／ 欠片:' + info.owned.shards : ''}</small>
+            <div class="rpg-card-left">
+              ${renderRpgCharIconHtml(info.img, info.emoji, info.name)}
+              <div>
+                <span class="rpg-badge rk-${info.curRank}">${info.curRank}</span>
+                <span class="rpg-badge ${el.cls}">${el.icon}${el.name}</span>
+                <strong>${escapeHtml(info.name)}</strong>
+                <small>${tr.name} ／ HP:${info.hp} 攻:${info.atk} 速:${info.spd} ／ コスト:${info.cost}${info.owned.shards ? ' ／ 欠片:' + info.owned.shards : ''}</small>
+              </div>
             </div>
             <div style="display:flex; flex-direction:column; gap:4px; align-items:flex-end;">
               <button type="button" class="rpg-mini-btn ${inParty ? 'btn-cancel' : 'btn-green'}" onclick="togglePartyMember('${info.master.id}')">${inParty ? '外す' : '編成'}</button>
@@ -2934,6 +2953,7 @@
           </div>
         `;
       }).join('');
+
 
       areaEl.innerHTML = `
         <div class="rpg-gacha-banner">
