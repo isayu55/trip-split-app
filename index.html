@@ -327,6 +327,36 @@
     .rpg-popup-stats { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px; font-size: 0.82rem; font-weight: bold; margin-bottom: 12px; }
     .rpg-popup-note { font-size: 0.82rem; color: #b45309; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 8px; margin-bottom: 12px; }
 
+    /* 写真選択モード・チェックボックス・上部固定バー */
+    .photo-save-bar {
+      position: sticky; top: 8px; z-index: 90;
+      background: #0f172a; color: #fff;
+      padding: 10px 12px; border-radius: 10px; margin-bottom: 12px;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.25);
+      display: none; flex-direction: column; gap: 8px;
+    }
+    .photo-save-bar-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .photo-save-bar-btns { display: flex; gap: 6px; }
+    .photo-save-bar-btns button { width: auto; margin: 0; padding: 7px 12px; font-size: 0.8rem; }
+    .photo-save-hint { font-size: 0.72rem; color: #cbd5e1; }
+
+    .photo-tile { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    .photo-tile.selected { outline: 3px solid #0066cc; outline-offset: -3px; }
+    .photo-tile.selected::after {
+      content: ''; position: absolute; inset: 0;
+      background: rgba(0, 102, 204, 0.28); pointer-events: none;
+    }
+    .photo-select-check {
+      position: absolute; top: 6px; right: 6px; z-index: 2;
+      width: 24px; height: 24px; border-radius: 6px;
+      border: 2px solid #fff; background: rgba(15, 23, 42, 0.45); color: #fff;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px; font-weight: bold; box-shadow: 0 1px 4px rgba(0,0,0,0.35);
+      pointer-events: none;
+    }
+    .photo-tile.selected .photo-select-check { background: #0066cc; border-color: #fff; }
+    .settlement-item.all-trips { background: #f5f3ff; border-left-color: #7c3aed; }
+
 </style>
 </head>
 <body>
@@ -435,6 +465,14 @@
       <div class="card">
         <h2>
           <span>精算結果（残りの支払い）</span>
+          <div class="card">
+            <h2>
+              <span>🌍 全旅行まとめ精算（未清算すべて）</span>
+              <span id="allTripsUnsettledTotal" style="font-size:0.82rem; color:#64748b; font-weight:normal;"></span>
+            </h2>
+            <div id="allTripsSettlementList"><div class="loading">読み込み中...</div></div>
+            <button type="button" class="btn-line" onclick="copyAllTripsSettlementForLine()">📋 全旅行分の精算をLINE用にコピー</button>
+          </div>
           <div class="round-toggle">
             <button type="button" class="round-btn active" id="roundBtn1" onclick="setRoundingUnit(1)">1円単位</button>
             <button type="button" class="round-btn" id="roundBtn100" onclick="setRoundingUnit(100)">100円単位</button>
@@ -513,6 +551,18 @@
 
           <button type="button" class="btn-green" id="directPhotoUploadBtn" onclick="uploadDirectPhotos()">アップロード</button>
         </div>
+        <!-- 写真保存 上部固定アクションバー -->
+        <div id="photoSaveBar" class="photo-save-bar">
+          <div class="photo-save-bar-top">
+            <span id="photoSelectCount" style="font-size:0.88rem; font-weight:bold;">0枚選択中</span>
+            <div class="photo-save-bar-btns">
+              <button type="button" class="btn-cancel" onclick="togglePhotoSelectMode(false)">キャンセル</button>
+              <button type="button" class="btn-green" id="execSavePhotosBtn" onclick="prepareSelectedPhotosForSave()">📥 読み込んで保存</button>
+            </div>
+          </div>
+          <div class="photo-save-hint">💡 タップで選択 ／ 横になぞる・長押しドラッグで連続選択</div>
+        </div>
+
         <div id="photoGallery"></div>
       </div>
     </div>
@@ -667,15 +717,6 @@
     <div class="lightbox-actions">
       <button type="button" class="btn-cancel" onclick="closeLightbox()">閉じる</button>
       <button type="button" class="del-btn" style="flex:1; padding:12px;" id="lightboxDelBtn" onclick="deleteCurrentLightboxPhoto()">削除</button>
-    </div>
-  </div>
-
-  <!-- 写真保存 固定アクションバー -->
-  <div id="photoSaveBar" class="photo-save-bar">
-    <span id="photoSelectCount" style="font-size:0.86rem; font-weight:bold;">0枚選択中</span>
-    <div style="display:flex; gap:6px;">
-      <button type="button" class="btn-cancel" onclick="togglePhotoSelectMode(false)">キャンセル</button>
-      <button type="button" class="btn-green" id="execSavePhotosBtn" onclick="prepareSelectedPhotosForSave()">📥 読み込んで保存</button>
     </div>
   </div>
 
@@ -1576,6 +1617,96 @@
     }
   }
 
+  let lastAllTripsSettlements = [];
+  let lastAllTripsUnsettledTotal = 0;
+
+  function computeSettlements(records, baseMembers = [], unit = 1) {
+    const balances = {};
+    let total = 0;
+    baseMembers.forEach(m => { balances[m] = 0; });
+
+    records.forEach(r => {
+      const amount = Number(r.Amount);
+      const payer = String(r.Payer || '').trim();
+      const targets = String(r.Participants || '').split(',').map(s => s.trim()).filter(Boolean);
+      if (!amount || targets.length === 0) return;
+      total += amount;
+      balances[payer] = (balances[payer] || 0) + amount;
+      targets.forEach(t => { balances[t] = (balances[t] || 0) - (amount / targets.length); });
+    });
+
+    const debtors = [];
+    const creditors = [];
+    for (const [person, bal] of Object.entries(balances)) {
+      if (bal < -1) debtors.push({ person, amount: -bal });
+      if (bal > 1) creditors.push({ person, amount: bal });
+    }
+    debtors.sort((a, b) => b.amount - a.amount);
+    creditors.sort((a, b) => b.amount - a.amount);
+
+    const settlements = [];
+    let i = 0, j = 0;
+    while (i < debtors.length && j < creditors.length) {
+      const pay = Math.min(debtors[i].amount, creditors[j].amount);
+      const roundedPay = unit === 100 ? Math.round(pay / 100) * 100 : Math.round(pay);
+      if (roundedPay > 0) {
+        settlements.push({ from: debtors[i].person, to: creditors[j].person, amount: roundedPay });
+      }
+      debtors[i].amount -= pay;
+      creditors[j].amount -= pay;
+      if (debtors[i].amount < 1) i++;
+      if (creditors[j].amount < 1) j++;
+    }
+    return { settlements, total };
+  }
+
+  function renderAllTripsSettlement() {
+    const listEl = document.getElementById('allTripsSettlementList');
+    const totalEl = document.getElementById('allTripsUnsettledTotal');
+    if (!listEl) return;
+
+    const allMembers = [...new Set([
+      ...registeredUsers,
+      ...Object.values(tripMembersMap).flat()
+    ].filter(Boolean))];
+
+    const { settlements, total } = computeSettlements(allRecords, allMembers, roundingUnit);
+    lastAllTripsSettlements = settlements;
+    lastAllTripsUnsettledTotal = total;
+
+    const unsettledTripNames = [...new Set(allRecords.map(r => r.TripName).filter(Boolean))];
+    if (totalEl) {
+      totalEl.innerText = allRecords.length > 0 ? `計 ${Math.round(total).toLocaleString()}円` : '';
+    }
+
+    if (settlements.length === 0) {
+      listEl.innerHTML = '<p style="color:#666; font-size:0.9rem;">全旅行を通して残りの精算はありません</p>';
+      return;
+    }
+
+    const tripNote = unsettledTripNames.length > 0
+      ? `<p style="font-size:0.78rem; color:#64748b; margin:0 0 8px;">対象: ${escapeHtml(unsettledTripNames.join(' / '))}（計${allRecords.length}件）</p>`
+      : '';
+
+    listEl.innerHTML = tripNote + settlements.map(s =>
+      `<div class="settlement-item all-trips">${escapeHtml(s.from)} → ${escapeHtml(s.to)} に <strong>${s.amount.toLocaleString()}円</strong></div>`
+    ).join('');
+  }
+
+  function copyAllTripsSettlementForLine() {
+    const unitLabel = roundingUnit === 100 ? '（100円単位丸め）' : '';
+    const unsettledTripNames = [...new Set(allRecords.map(r => r.TripName).filter(Boolean))];
+    let text = `【全旅行まとめ精算結果${unitLabel}】\n`;
+    if (unsettledTripNames.length > 0) {
+      text += `対象旅行：${unsettledTripNames.join(' / ')}\n`;
+      text += `未清算合計：${Math.round(lastAllTripsUnsettledTotal).toLocaleString()}円\n\n`;
+    }
+    text += lastAllTripsSettlements.length
+      ? lastAllTripsSettlements.map(s => `・${s.from} → ${s.to}：${s.amount.toLocaleString()}円`).join('\n')
+      : '残りの精算はありません。';
+    navigator.clipboard.writeText(text).then(() => alert('全旅行分の精算結果をコピーしました！'));
+  }
+
   function renderCurrentTrip() {
     const tripName = document.getElementById('tripSelect').value;
     const records = allRecords.filter(r => r.TripName === tripName);
@@ -1652,6 +1783,7 @@
     document.getElementById('archiveList').innerHTML = archives.length === 0
       ? '<p style="color:#666; font-size:0.9rem;">アーカイブされた履歴はありません</p>'
       : [...archives].reverse().map(r => `<div class="archive-item"><span class="archive-badge">清算済 ${escapeHtml(r.ArchivedAt || r.Date || '')}</span><br><strong>${escapeHtml(r.Item)}</strong> (${Number(r.Amount).toLocaleString()}円)<br><small>支払: ${escapeHtml(r.Payer)} ／ 対象: ${escapeHtml(r.Participants)}</small></div>`).join('');
+    renderAllTripsSettlement();
   }
 
   // ===== 写真アルバム・ライトボックス =====
@@ -1785,10 +1917,25 @@
   let selectedPhotoIds = new Set();
   let preparedShareFiles = [];
 
+  // なぞり選択＆自動スクロール制御用
+  let photoDragInitialized = false;
+  let dragTouchActive = false;
+  let isDraggingSelect = false;
+  let dragTargetState = true; // true: 選択する / false: 解除する
+  let dragStartX = 0;
+  let dragStartY = 0;
+  let dragLastX = 0;
+  let dragLastY = 0;
+  let dragStartPhotoId = '';
+  let dragLongPressTimer = null;
+  let dragAutoScrollRaf = null;
+  let suppressNextPhotoClick = false;
+
   function togglePhotoSelectMode(forceState) {
     isPhotoSelectMode = typeof forceState === 'boolean' ? forceState : !isPhotoSelectMode;
     if (!isPhotoSelectMode) {
       selectedPhotoIds.clear();
+      endPhotoDrag();
     }
     const btn = document.getElementById('photoSelectModeBtn');
     if (btn) {
@@ -1809,26 +1956,52 @@
     if (saveBtn) saveBtn.disabled = selectedPhotoIds.size === 0;
   }
 
+  // 再描画なしでDOMの選択状態だけ高速更新（なぞり選択を滑らかにする）
+  function setPhotoSelected(photoId, shouldSelect) {
+    if (!photoId) return;
+    const changed = shouldSelect ? !selectedPhotoIds.has(photoId) : selectedPhotoIds.has(photoId);
+    if (!changed) return;
+
+    if (shouldSelect) selectedPhotoIds.add(photoId);
+    else selectedPhotoIds.delete(photoId);
+
+    const tile = document.querySelector(`.photo-tile[data-photo-id="${CSS.escape(photoId)}"]`);
+    if (tile) {
+      tile.classList.toggle('selected', shouldSelect);
+      const chk = tile.querySelector('.photo-select-check');
+      if (chk) chk.innerText = shouldSelect ? '✓' : '';
+    }
+    updatePhotoSaveBar();
+    updateAlbumSelectButtons();
+  }
+
+  function updateAlbumSelectButtons() {
+    if (!isPhotoSelectMode) return;
+    document.querySelectorAll('.album-select-btn').forEach(btn => {
+      const key = btn.getAttribute('data-group-key');
+      const groupPhotos = allPhotos.filter(p => getPhotoGroupKey(p) === key);
+      const allSel = groupPhotos.length > 0 && groupPhotos.every(p => selectedPhotoIds.has(p.ID));
+      btn.innerText = allSel ? '全解除' : 'このアルバム全選択';
+      btn.style.background = allSel ? '#64748b' : '#0066cc';
+    });
+  }
+
   function onPhotoTileClick(photoId) {
+    if (suppressNextPhotoClick) {
+      suppressNextPhotoClick = false;
+      return;
+    }
     if (!isPhotoSelectMode) {
       openLightbox(photoId);
       return;
     }
-    if (selectedPhotoIds.has(photoId)) selectedPhotoIds.delete(photoId);
-    else selectedPhotoIds.add(photoId);
-    updatePhotoSaveBar();
-    renderPhotoGallery();
+    setPhotoSelected(photoId, !selectedPhotoIds.has(photoId));
   }
 
   function toggleAlbumSelection(groupKey) {
     const groupPhotos = allPhotos.filter(p => getPhotoGroupKey(p) === groupKey);
     const allSelected = groupPhotos.length > 0 && groupPhotos.every(p => selectedPhotoIds.has(p.ID));
-    groupPhotos.forEach(p => {
-      if (allSelected) selectedPhotoIds.delete(p.ID);
-      else selectedPhotoIds.add(p.ID);
-    });
-    updatePhotoSaveBar();
-    renderPhotoGallery();
+    groupPhotos.forEach(p => setPhotoSelected(p.ID, !allSelected));
   }
 
   function getPhotoGroupKey(p) {
@@ -1837,7 +2010,155 @@
     return t ? `${d}｜${t}` : d;
   }
 
+  function getPhotoIdAtPoint(x, y) {
+    const el = document.elementFromPoint(x, y);
+    const tile = el ? el.closest('.photo-tile') : null;
+    return tile ? (tile.getAttribute('data-photo-id') || '') : '';
+  }
+
+  function startPhotoAutoScrollLoop() {
+    if (dragAutoScrollRaf) return;
+    const step = () => {
+      if (!isDraggingSelect) {
+        dragAutoScrollRaf = null;
+        return;
+      }
+      const vh = window.innerHeight;
+      const edgeZone = 95; // 画面上下95px以内で自動スクロール
+      let dy = 0;
+      if (dragLastY < edgeZone) {
+        dy = -Math.ceil(((edgeZone - dragLastY) / edgeZone) * 14);
+      } else if (dragLastY > vh - edgeZone) {
+        dy = Math.ceil(((dragLastY - (vh - edgeZone)) / edgeZone) * 14);
+      }
+      if (dy !== 0) {
+        window.scrollBy(0, dy);
+        const pid = getPhotoIdAtPoint(dragLastX, dragLastY);
+        if (pid) setPhotoSelected(pid, dragTargetState);
+      }
+      dragAutoScrollRaf = requestAnimationFrame(step);
+    };
+    dragAutoScrollRaf = requestAnimationFrame(step);
+  }
+
+  function endPhotoDrag() {
+    if (dragLongPressTimer) {
+      clearTimeout(dragLongPressTimer);
+      dragLongPressTimer = null;
+    }
+    if (dragAutoScrollRaf) {
+      cancelAnimationFrame(dragAutoScrollRaf);
+      dragAutoScrollRaf = null;
+    }
+    if (isDraggingSelect) {
+      suppressNextPhotoClick = true;
+      setTimeout(() => { suppressNextPhotoClick = false; }, 120);
+    }
+    dragTouchActive = false;
+    isDraggingSelect = false;
+    dragStartPhotoId = '';
+  }
+
+  function initPhotoDragListeners() {
+    if (photoDragInitialized) return;
+    const gallery = document.getElementById('photoGallery');
+    if (!gallery) return;
+    photoDragInitialized = true;
+
+    // --- スマホ（タッチ操作） ---
+    gallery.addEventListener('touchstart', (e) => {
+      if (!isPhotoSelectMode || e.touches.length !== 1) return;
+      const tile = e.target.closest('.photo-tile');
+      if (!tile) return;
+
+      const t = e.touches[0];
+      dragTouchActive = true;
+      isDraggingSelect = false;
+      dragStartX = dragLastX = t.clientX;
+      dragStartY = dragLastY = t.clientY;
+      dragStartPhotoId = tile.getAttribute('data-photo-id') || '';
+      dragTargetState = !selectedPhotoIds.has(dragStartPhotoId);
+
+      // 0.22秒長押しすれば縦方向でもなぞり選択に入れる
+      dragLongPressTimer = setTimeout(() => {
+        if (dragTouchActive && !isDraggingSelect && dragStartPhotoId) {
+          isDraggingSelect = true;
+          setPhotoSelected(dragStartPhotoId, dragTargetState);
+          startPhotoAutoScrollLoop();
+        }
+      }, 220);
+    }, { passive: true });
+
+    gallery.addEventListener('touchmove', (e) => {
+      if (!dragTouchActive || !isPhotoSelectMode || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      dragLastX = t.clientX;
+      dragLastY = t.clientY;
+
+      if (!isDraggingSelect) {
+        const dx = Math.abs(t.clientX - dragStartX);
+        const dy = Math.abs(t.clientY - dragStartY);
+        if (dx < 8 && dy < 8) return;
+
+        // 縦スクロール意図ならなぞり選択をキャンセルして通常スクロールに任せる
+        if (dy > dx * 1.15) {
+          endPhotoDrag();
+          return;
+        }
+        // 横方向の移動ならなぞり選択を開始
+        if (dragLongPressTimer) {
+          clearTimeout(dragLongPressTimer);
+          dragLongPressTimer = null;
+        }
+        isDraggingSelect = true;
+        if (dragStartPhotoId) setPhotoSelected(dragStartPhotoId, dragTargetState);
+        startPhotoAutoScrollLoop();
+      }
+
+      if (isDraggingSelect) {
+        e.preventDefault(); // ページの通常スクロールを止めてなぞり選択を優先
+        const pid = getPhotoIdAtPoint(t.clientX, t.clientY);
+        if (pid) setPhotoSelected(pid, dragTargetState);
+      }
+    }, { passive: false });
+
+    gallery.addEventListener('touchend', endPhotoDrag, { passive: true });
+    gallery.addEventListener('touchcancel', endPhotoDrag, { passive: true });
+
+    // --- PC（マウスドラッグ操作） ---
+    gallery.addEventListener('mousedown', (e) => {
+      if (!isPhotoSelectMode || e.button !== 0) return;
+      const tile = e.target.closest('.photo-tile');
+      if (!tile) return;
+      dragTouchActive = true;
+      isDraggingSelect = false;
+      dragStartX = dragLastX = e.clientX;
+      dragStartY = dragLastY = e.clientY;
+      dragStartPhotoId = tile.getAttribute('data-photo-id') || '';
+      dragTargetState = !selectedPhotoIds.has(dragStartPhotoId);
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!dragTouchActive || !isPhotoSelectMode) return;
+      dragLastX = e.clientX;
+      dragLastY = e.clientY;
+      if (!isDraggingSelect && Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY) > 8) {
+        isDraggingSelect = true;
+        if (dragStartPhotoId) setPhotoSelected(dragStartPhotoId, dragTargetState);
+        startPhotoAutoScrollLoop();
+      }
+      if (isDraggingSelect) {
+        e.preventDefault();
+        const pid = getPhotoIdAtPoint(e.clientX, e.clientY);
+        if (pid) setPhotoSelected(pid, dragTargetState);
+      }
+    });
+
+    window.addEventListener('mouseup', endPhotoDrag);
+  }
+
   function renderPhotoGallery() {
+    initPhotoDragListeners();
     const container = document.getElementById('photoGallery');
     if (!container) return;
     if (allPhotos.length === 0) {
@@ -1845,7 +2166,6 @@
       return;
     }
 
-    // 日付＋タイトル（アルバム）ごとにグルーピングして新しい順に並べる
     const grouped = {};
     allPhotos.forEach(p => {
       const key = getPhotoGroupKey(p);
@@ -1858,14 +2178,14 @@
       const list = grouped[key];
       const allSelected = list.every(p => selectedPhotoIds.has(p.ID));
       const selectBtnHtml = isPhotoSelectMode
-        ? `<button type="button" class="btn-sub" style="background:${allSelected ? '#64748b' : '#0066cc'}; font-size:0.72rem; padding:4px 8px;" onclick="toggleAlbumSelection('${escapeHtml(key)}')">${allSelected ? '解除' : 'このアルバム全選択'}</button>`
+        ? `<button type="button" class="btn-sub album-select-btn" data-group-key="${escapeHtml(key)}" style="background:${allSelected ? '#64748b' : '#0066cc'}; font-size:0.72rem; padding:4px 8px;" onclick="toggleAlbumSelection('${escapeHtml(key)}')">${allSelected ? '全解除' : 'このアルバム全選択'}</button>`
         : `<small style="color:#64748b; font-weight:normal;">${list.length}枚</small>`;
 
       const tilesHtml = list.map(p => {
         const isSel = selectedPhotoIds.has(p.ID);
         return `
-          <div class="photo-tile ${isSel ? 'selected' : ''}" onclick="onPhotoTileClick('${escapeHtml(p.ID)}')">
-            <img src="${getDriveThumbUrl(p.FileID, 600)}" loading="lazy" alt="${escapeHtml(p.Title || '')}">
+          <div class="photo-tile ${isSel ? 'selected' : ''}" data-photo-id="${escapeHtml(p.ID)}" onclick="onPhotoTileClick('${escapeHtml(p.ID)}')">
+            <img src="${getDriveThumbUrl(p.FileID, 600)}" loading="lazy" draggable="false" alt="${escapeHtml(p.Title || '')}">
             ${isPhotoSelectMode ? `<div class="photo-select-check">${isSel ? '✓' : ''}</div>` : ''}
             ${p.Title ? `<div class="photo-tile-caption">${escapeHtml(p.Title)}</div>` : ''}
           </div>
