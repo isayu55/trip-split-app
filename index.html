@@ -492,9 +492,10 @@
       <div class="card">
         <h2>
           <span>📷 思い出アルバム</span>
-          <div style="display:flex; gap:6px;">
+          <div style="display:flex; gap:5px; flex-wrap:wrap; justify-content:flex-end;">
+            <button type="button" class="btn-sub" id="photoSelectModeBtn" style="background:#8b5cf6;" onclick="togglePhotoSelectMode()">📥 保存選択</button>
             <button type="button" class="btn-sub" id="syncDriveBtn" style="background:#0ea5e9;" onclick="syncPhotosFromDrive()">🔄 Drive同期</button>
-            <button type="button" class="btn-sub" style="background:#0066cc;" onclick="toggleDirectPhotoForm()">＋ 写真を追加</button>
+            <button type="button" class="btn-sub" style="background:#0066cc;" onclick="toggleDirectPhotoForm()">＋ 追加</button>
           </div>
         </h2>
         <div id="directPhotoForm" class="toggle-box" style="display:none; margin-bottom:12px;">
@@ -668,6 +669,26 @@
       <button type="button" class="del-btn" style="flex:1; padding:12px;" id="lightboxDelBtn" onclick="deleteCurrentLightboxPhoto()">削除</button>
     </div>
   </div>
+
+  <!-- 写真保存 固定アクションバー -->
+  <div id="photoSaveBar" class="photo-save-bar">
+    <span id="photoSelectCount" style="font-size:0.86rem; font-weight:bold;">0枚選択中</span>
+    <div style="display:flex; gap:6px;">
+      <button type="button" class="btn-cancel" onclick="togglePhotoSelectMode(false)">キャンセル</button>
+      <button type="button" class="btn-green" id="execSavePhotosBtn" onclick="prepareSelectedPhotosForSave()">📥 読み込んで保存</button>
+    </div>
+  </div>
+
+  <!-- 写真保存 準備完了モーダル（iOS共有シート起動用） -->
+  <div id="photoShareReadyModal" class="modal-overlay" onclick="if(event.target===this) closePhotoShareModal()">
+    <div class="modal-content" style="text-align:center; max-width:340px;">
+      <h2 style="justify-content:center;">📥 保存の準備が完了しました</h2>
+      <p id="photoShareReadyText" style="font-size:0.86rem; color:#475569; margin:0 0 14px;"></p>
+      <button type="button" class="btn-green" onclick="triggerSharePreparedPhotos()">スマホに保存する</button>
+      <button type="button" class="btn-cancel" onclick="closePhotoShareModal()">閉じる</button>
+    </div>
+  </div>
+
 
   <!-- RPG キャラ獲得・初期選択 ドアップモーダル -->
   <div id="rpgCharPopupModal" class="modal-overlay" onclick="if(event.target===this) closeRpgCharPopup()">
@@ -1760,43 +1781,196 @@
     }
   }
 
+  let isPhotoSelectMode = false;
+  let selectedPhotoIds = new Set();
+  let preparedShareFiles = [];
+
+  function togglePhotoSelectMode(forceState) {
+    isPhotoSelectMode = typeof forceState === 'boolean' ? forceState : !isPhotoSelectMode;
+    if (!isPhotoSelectMode) {
+      selectedPhotoIds.clear();
+    }
+    const btn = document.getElementById('photoSelectModeBtn');
+    if (btn) {
+      btn.innerText = isPhotoSelectMode ? '✕ 選択終了' : '📥 保存選択';
+      btn.style.background = isPhotoSelectMode ? '#64748b' : '#8b5cf6';
+    }
+    updatePhotoSaveBar();
+    renderPhotoGallery();
+  }
+
+  function updatePhotoSaveBar() {
+    const bar = document.getElementById('photoSaveBar');
+    const countEl = document.getElementById('photoSelectCount');
+    const saveBtn = document.getElementById('execSavePhotosBtn');
+    if (!bar) return;
+    bar.style.display = isPhotoSelectMode ? 'flex' : 'none';
+    if (countEl) countEl.innerText = `${selectedPhotoIds.size}枚選択中`;
+    if (saveBtn) saveBtn.disabled = selectedPhotoIds.size === 0;
+  }
+
+  function onPhotoTileClick(photoId) {
+    if (!isPhotoSelectMode) {
+      openLightbox(photoId);
+      return;
+    }
+    if (selectedPhotoIds.has(photoId)) selectedPhotoIds.delete(photoId);
+    else selectedPhotoIds.add(photoId);
+    updatePhotoSaveBar();
+    renderPhotoGallery();
+  }
+
+  function toggleAlbumSelection(groupKey) {
+    const groupPhotos = allPhotos.filter(p => getPhotoGroupKey(p) === groupKey);
+    const allSelected = groupPhotos.length > 0 && groupPhotos.every(p => selectedPhotoIds.has(p.ID));
+    groupPhotos.forEach(p => {
+      if (allSelected) selectedPhotoIds.delete(p.ID);
+      else selectedPhotoIds.add(p.ID);
+    });
+    updatePhotoSaveBar();
+    renderPhotoGallery();
+  }
+
+  function getPhotoGroupKey(p) {
+    const d = String(p.Date || '日付なし').slice(0, 10);
+    const t = String(p.Title || '').trim();
+    return t ? `${d}｜${t}` : d;
+  }
+
   function renderPhotoGallery() {
     const container = document.getElementById('photoGallery');
     if (!container) return;
     if (allPhotos.length === 0) {
-      container.innerHTML = '<p style="color:#666; font-size:0.9rem; text-align:center;">まだ写真がありません。予定の追加画面や上の「＋ 写真を追加」から保存できます。</p>';
+      container.innerHTML = '<p style="color:#666; font-size:0.9rem; text-align:center;">まだ写真がありません。予定の追加画面や上の「＋ 追加」から保存できます。</p>';
       return;
     }
 
-    // 日付ごとにグルーピングして新しい順に並べる
+    // 日付＋タイトル（アルバム）ごとにグルーピングして新しい順に並べる
     const grouped = {};
     allPhotos.forEach(p => {
-      const d = String(p.Date || '日付なし').slice(0, 10);
-      if (!grouped[d]) grouped[d] = [];
-      grouped[d].push(p);
+      const key = getPhotoGroupKey(p);
+      if (!grouped[key]) grouped[key] = [];
+      grouped[key].push(p);
     });
-    const sortedDates = Object.keys(grouped).sort((a, b) => b.localeCompare(a));
+    const sortedKeys = Object.keys(grouped).sort((a, b) => b.localeCompare(a));
 
-    container.innerHTML = sortedDates.map(d => {
-      const list = grouped[d];
-      const tilesHtml = list.map(p => `
-        <div class="photo-tile" onclick="openLightbox('${escapeHtml(p.ID)}')">
-          <img src="${getDriveThumbUrl(p.FileID, 600)}" loading="lazy" alt="${escapeHtml(p.Title || '')}">
-          ${p.Title ? `<div class="photo-tile-caption">${escapeHtml(p.Title)}</div>` : ''}
-        </div>
-      `).join('');
+    container.innerHTML = sortedKeys.map(key => {
+      const list = grouped[key];
+      const allSelected = list.every(p => selectedPhotoIds.has(p.ID));
+      const selectBtnHtml = isPhotoSelectMode
+        ? `<button type="button" class="btn-sub" style="background:${allSelected ? '#64748b' : '#0066cc'}; font-size:0.72rem; padding:4px 8px;" onclick="toggleAlbumSelection('${escapeHtml(key)}')">${allSelected ? '解除' : 'このアルバム全選択'}</button>`
+        : `<small style="color:#64748b; font-weight:normal;">${list.length}枚</small>`;
+
+      const tilesHtml = list.map(p => {
+        const isSel = selectedPhotoIds.has(p.ID);
+        return `
+          <div class="photo-tile ${isSel ? 'selected' : ''}" onclick="onPhotoTileClick('${escapeHtml(p.ID)}')">
+            <img src="${getDriveThumbUrl(p.FileID, 600)}" loading="lazy" alt="${escapeHtml(p.Title || '')}">
+            ${isPhotoSelectMode ? `<div class="photo-select-check">${isSel ? '✓' : ''}</div>` : ''}
+            ${p.Title ? `<div class="photo-tile-caption">${escapeHtml(p.Title)}</div>` : ''}
+          </div>
+        `;
+      }).join('');
 
       return `
         <div class="photo-date-group">
           <div class="photo-date-header">
-            <span>📅 ${escapeHtml(d)}</span>
-            <small style="color:#64748b; font-weight:normal;">${list.length}枚</small>
+            <span>📁 ${escapeHtml(key)}</span>
+            ${selectBtnHtml}
           </div>
           <div class="photo-grid">${tilesHtml}</div>
         </div>
       `;
     }).join('');
   }
+
+  function base64ToFile(base64, fileName, mimeType) {
+    const bin = atob(base64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new File([bytes], fileName, { type: mimeType });
+  }
+
+  async function prepareSelectedPhotosForSave() {
+    const targets = allPhotos.filter(p => selectedPhotoIds.has(p.ID));
+    if (targets.length === 0) return;
+    if (targets.length > 20 && !confirm(`${targets.length}枚読み込みます。枚数が多いと時間がかかる場合がありますが続けますか？`)) {
+      return;
+    }
+
+    const btn = document.getElementById('execSavePhotosBtn');
+    btn.disabled = true;
+    preparedShareFiles = [];
+
+    try {
+      for (let i = 0; i < targets.length; i++) {
+        const p = targets[i];
+        btn.innerText = `読込中 (${i + 1}/${targets.length})...`;
+        const res = await fetch(GAS_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain' },
+          body: JSON.stringify({ pass: appPass, action: 'getPhotoBase64', fileId: p.FileID })
+        });
+        const data = await res.json();
+        if (data.base64) {
+          const ext = (data.mimeType || '').includes('png') ? 'png' : 'jpg';
+          const safeName = data.fileName || `${String(p.Date || 'photo').slice(0, 10)}_${i + 1}.${ext}`;
+          preparedShareFiles.push(base64ToFile(data.base64, safeName, data.mimeType || 'image/jpeg'));
+        }
+      }
+
+      if (preparedShareFiles.length === 0) {
+        alert('写真の読み込みに失敗しました。');
+        return;
+      }
+
+      document.getElementById('photoShareReadyText').innerText =
+        `${preparedShareFiles.length}枚の写真を読み込みました。下のボタンを押して共有メニューから「画像を保存」を選んでください。`;
+      document.getElementById('photoShareReadyModal').style.display = 'flex';
+    } catch (err) {
+      alert('写真の読み込み中にエラーが発生しました。');
+    } finally {
+      btn.disabled = false;
+      btn.innerText = '📥 読み込んで保存';
+    }
+  }
+
+  async function triggerSharePreparedPhotos() {
+    if (preparedShareFiles.length === 0) return;
+
+    // スマホ（iOS/Android）の共有シートで一括保存
+    if (navigator.canShare && navigator.canShare({ files: preparedShareFiles })) {
+      try {
+        await navigator.share({ files: preparedShareFiles, title: '思い出の写真' });
+        closePhotoShareModal();
+        togglePhotoSelectMode(false);
+        return;
+      } catch (err) {
+        if (err.name === 'AbortError') return; // ユーザーが共有シートをキャンセルした場合
+      }
+    }
+
+    // PCなど共有シート非対応ブラウザは順次ダウンロードにフォールバック
+    preparedShareFiles.forEach((file, idx) => {
+      setTimeout(() => {
+        const url = URL.createObjectURL(file);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = file.name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+      }, idx * 250);
+    });
+    closePhotoShareModal();
+    togglePhotoSelectMode(false);
+  }
+
+  function closePhotoShareModal() {
+    document.getElementById('photoShareReadyModal').style.display = 'none';
+  }
+
 
   function openLightbox(photoId) {
     const p = allPhotos.find(x => x.ID === photoId);
