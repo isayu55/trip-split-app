@@ -392,12 +392,13 @@
 
     <!-- ==================== 割り勘タブ ==================== -->
     <div id="tabSplit">
-      <div class="card">
-        <h2>
+      <!-- 旅行選択（常に上部に表示） -->
+      <div class="card" style="padding:12px 14px; margin-bottom:10px;">
+        <h2 style="margin-bottom:8px;">
           <span>旅行を選択</span>
           <button class="btn-sub" onclick="toggleTripEditor()">＋ 新規 / メンバー編集</button>
         </h2>
-        <select id="tripSelect" onchange="onTripChange()"></select>
+        <select id="tripSelect" onchange="onTripChange()" style="margin:0;"></select>
         <div id="tripEditor" class="toggle-box" style="display:none;">
           <label class="field-label">旅行名</label>
           <input type="text" id="editTripName" placeholder="例: 2026年11月 フィリピン旅行">
@@ -407,61 +408,114 @@
         </div>
       </div>
 
-      <div class="card">
-        <h2>支払いを記録</h2>
-        <input type="file" id="receiptInput" accept="image/*" style="display:none;" onchange="handleReceiptUpload(event)">
-        <button type="button" class="btn-scan" id="scanBtn" onclick="document.getElementById('receiptInput').click()">
-          📷 レシートから自動入力（カメラ / 写真）
-        </button>
-
-        <label class="field-label">支払った人</label>
-        <select id="payerSelect"></select>
-
-        <label class="field-label">店名 / 全体の内容</label>
-        <input type="text" id="itemInput" placeholder="例: スーパー、居酒屋、Grab">
-
-        <label class="field-label">支払合計金額</label>
-        <div class="amount-row">
-          <select id="currencySelect" onchange="onCurrencyChange()">
-            <option value="JPY">🇯🇵 円 (JPY)</option>
-            <option value="PHP">🇵🇭 ペソ (PHP)</option>
-          </select>
-          <input type="number" id="amountInput" inputmode="decimal" step="any" placeholder="例: 6000" oninput="updateJpyPreview()">
-        </div>
-
-        <div id="phpRateBox" class="rate-box" style="display:none;">
-          <div class="rate-row">
-            <span>レート: 1 PHP =</span>
-            <input type="number" id="phpRateInput" inputmode="decimal" step="0.01" value="2.65" oninput="savePhpRate()">
-            <span>円</span>
-          </div>
-          <div id="jpyPreview" class="jpy-preview">換算額: 0円</div>
-        </div>
-
-        <button type="button" class="btn-opt" id="toggleItemizedBtn" onclick="toggleItemizedMode()">
-          📋 品物別に対象者を分ける（オプション）
-        </button>
-
-        <div id="bulkParticipantsSection">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;">
-            <label class="field-label" style="margin:0;">誰の分？（対象者）</label>
-            <button type="button" class="btn-sub" onclick="toggleAllParticipants()">全員選択 / 解除</button>
-          </div>
-          <div id="participantsGrid" class="checkbox-grid"></div>
-        </div>
-
-        <div id="itemizedSection" class="itemized-box" style="display:none;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-            <strong style="font-size:0.9rem;">品物ごとの対象者</strong>
-            <button type="button" class="btn-sub" style="background:#0066cc;" onclick="addLineItemRow('', '')">＋ 品物を追加</button>
-          </div>
-          <div id="lineItemsContainer"></div>
-          <div class="tax-note">💡 消費税や割引で合計に差額がある場合、各品物の金額比率で自動按分されます。</div>
-        </div>
-
-        <button id="submitBtn" onclick="addExpense()">スプレッドシートに保存</button>
+      <!-- 全旅行まとめ精算（1段表示） -->
+      <div class="all-trips-bar">
+        <div id="allTripsSettlementList" class="all-trips-bar-text">🌍 全旅行まとめ：読み込み中...</div>
+        <button type="button" class="all-trips-copy-btn" onclick="copyAllTripsSettlementForLine()">📋 コピー</button>
       </div>
 
+      <!-- 割り勘サブタブ（記録 / 精算 / 履歴） -->
+      <div class="sub-tab-bar split-sub-tabs">
+        <button type="button" class="sub-tab-btn active" id="splitSubBtnInput" onclick="switchSplitSubTab('input')">📝 記録</button>
+        <button type="button" class="sub-tab-btn" id="splitSubBtnSettle" onclick="switchSplitSubTab('settle')">💴 精算</button>
+        <button type="button" class="sub-tab-btn" id="splitSubBtnHistory" onclick="switchSplitSubTab('history')">📜 履歴</button>
+      </div>
+
+      <!-- サブタブ①：支払いを記録 -->
+      <div id="splitPaneInput">
+        <div class="card">
+          <h2>支払いを記録</h2>
+          <input type="file" id="receiptInput" accept="image/*" style="display:none;" onchange="handleReceiptUpload(event)">
+          <button type="button" class="btn-scan" id="scanBtn" onclick="document.getElementById('receiptInput').click()">
+            📷 レシートから自動入力（カメラ / 写真）
+          </button>
+
+          <label class="field-label">支払った人</label>
+          <select id="payerSelect"></select>
+
+          <label class="field-label">店名 / 全体の内容</label>
+          <input type="text" id="itemInput" placeholder="例: スーパー、居酒屋、Grab">
+
+          <label class="field-label">支払合計金額</label>
+          <div class="amount-row">
+            <select id="currencySelect" onchange="onCurrencyChange()">
+              <option value="JPY">🇯🇵 円 (JPY)</option>
+              <option value="PHP">🇵🇭 ペソ (PHP)</option>
+            </select>
+            <input type="number" id="amountInput" inputmode="decimal" step="any" placeholder="例: 6000" oninput="updateJpyPreview()">
+          </div>
+
+          <div id="phpRateBox" class="rate-box" style="display:none;">
+            <div class="rate-row">
+              <span>レート: 1 PHP =</span>
+              <input type="number" id="phpRateInput" inputmode="decimal" step="0.01" value="2.65" oninput="savePhpRate()">
+              <span>円</span>
+            </div>
+            <div id="jpyPreview" class="jpy-preview">換算額: 0円</div>
+          </div>
+
+          <button type="button" class="btn-opt" id="toggleItemizedBtn" onclick="toggleItemizedMode()">
+            📋 品物別に対象者を分ける（オプション）
+          </button>
+
+          <div id="bulkParticipantsSection">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;">
+              <label class="field-label" style="margin:0;">誰の分？（対象者）</label>
+              <button type="button" class="btn-sub" onclick="toggleAllParticipants()">全員選択 / 解除</button>
+            </div>
+            <div id="participantsGrid" class="checkbox-grid"></div>
+          </div>
+
+          <div id="itemizedSection" class="itemized-box" style="display:none;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+              <strong style="font-size:0.9rem;">品物ごとの対象者</strong>
+              <button type="button" class="btn-sub" style="background:#0066cc;" onclick="addLineItemRow('', '')">＋ 品物を追加</button>
+            </div>
+            <div id="lineItemsContainer"></div>
+            <div class="tax-note">💡 消費税や割引で合計に差額がある場合、各品物の金額比率で自動按分されます。</div>
+          </div>
+
+          <button id="submitBtn" onclick="addExpense()">スプレッドシートに保存</button>
+        </div>
+      </div>
+
+      <!-- サブタブ②：精算＆サマリー -->
+      <div id="splitPaneSettle" style="display:none;">
+        <div class="card">
+          <h2>
+            <span>精算結果（この旅行）</span>
+            <div class="round-toggle">
+              <button type="button" class="round-btn active" id="roundBtn1" onclick="setRoundingUnit(1)">1円単位</button>
+              <button type="button" class="round-btn" id="roundBtn100" onclick="setRoundingUnit(100)">100円単位</button>
+            </div>
+          </h2>
+          <div id="settlementList"><div class="loading">読み込み中...</div></div>
+          <button type="button" class="btn-line" onclick="copySettlementForLine()">📋 LINE用に精算結果をコピー</button>
+          <button type="button" class="btn-archive" id="archiveTripBtn" onclick="archiveTripExpenses()">📦 清算完了（アーカイブへ退避）</button>
+        </div>
+
+        <div class="card">
+          <h2>旅行総出費サマリー（累計）</h2>
+          <div id="summaryBox"></div>
+        </div>
+      </div>
+
+      <!-- サブタブ③：履歴＆アーカイブ -->
+      <div id="splitPaneHistory" style="display:none;">
+        <div class="card">
+          <h2>支払い履歴（未清算）</h2>
+          <div id="historyList"></div>
+        </div>
+
+        <div class="card">
+          <h2>
+            <span id="archiveTitle">📦 支払い履歴アーカイブ（0件）</span>
+            <button type="button" class="btn-sub" id="toggleArchiveBtn" onclick="toggleArchiveList()">開く</button>
+          </h2>
+          <div id="archiveList" style="display:none;"></div>
+        </div>
+      </div>
+    </div>
       <div class="card">
         <h2>
           <span>精算結果（残りの支払い）</span>
@@ -873,6 +927,19 @@
       stopRpgLoop();
     }
   }
+
+    let currentSplitSubTab = 'input';
+
+  function switchSplitSubTab(sub) {
+    currentSplitSubTab = sub;
+    document.getElementById('splitPaneInput').style.display = sub === 'input' ? 'block' : 'none';
+    document.getElementById('splitPaneSettle').style.display = sub === 'settle' ? 'block' : 'none';
+    document.getElementById('splitPaneHistory').style.display = sub === 'history' ? 'block' : 'none';
+    document.getElementById('splitSubBtnInput').classList.toggle('active', sub === 'input');
+    document.getElementById('splitSubBtnSettle').classList.toggle('active', sub === 'settle');
+    document.getElementById('splitSubBtnHistory').classList.toggle('active', sub === 'history');
+  }
+
 
   // ===== データ取得 =====
   async function fetchData() {
@@ -1662,7 +1729,6 @@
 
   function renderAllTripsSettlement() {
     const listEl = document.getElementById('allTripsSettlementList');
-    const totalEl = document.getElementById('allTripsUnsettledTotal');
     if (!listEl) return;
 
     const allMembers = [...new Set([
@@ -1674,23 +1740,15 @@
     lastAllTripsSettlements = settlements;
     lastAllTripsUnsettledTotal = total;
 
-    const unsettledTripNames = [...new Set(allRecords.map(r => r.TripName).filter(Boolean))];
-    if (totalEl) {
-      totalEl.innerText = allRecords.length > 0 ? `計 ${Math.round(total).toLocaleString()}円` : '';
-    }
-
     if (settlements.length === 0) {
-      listEl.innerHTML = '<p style="color:#666; font-size:0.9rem;">全旅行を通して残りの精算はありません</p>';
+      listEl.innerHTML = '🌍 <strong>全旅行まとめ</strong>：未清算なし';
       return;
     }
 
-    const tripNote = unsettledTripNames.length > 0
-      ? `<p style="font-size:0.78rem; color:#64748b; margin:0 0 8px;">対象: ${escapeHtml(unsettledTripNames.join(' / '))}（計${allRecords.length}件）</p>`
-      : '';
-
-    listEl.innerHTML = tripNote + settlements.map(s =>
-      `<div class="settlement-item all-trips">${escapeHtml(s.from)} → ${escapeHtml(s.to)} に <strong>${s.amount.toLocaleString()}円</strong></div>`
-    ).join('');
+    const summaryStr = settlements
+      .map(s => `${escapeHtml(s.from)}→${escapeHtml(s.to)} <strong>${s.amount.toLocaleString()}円</strong>`)
+      .join(' ／ ');
+    listEl.innerHTML = `🌍 <strong>全旅行</strong>：${summaryStr}`;
   }
 
   function copyAllTripsSettlementForLine() {
