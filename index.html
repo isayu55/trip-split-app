@@ -360,6 +360,21 @@
     /* 割り勘サブタブ（3列固定）＆全旅行まとめ時の旅行名バッジ */
     .split-sub-tabs { grid-template-columns: repeat(3, 1fr); margin-bottom: 12px; }
     .trip-tag { display: inline-block; background: #ede9fe; color: #5b21b6; font-size: 0.7rem; font-weight: bold; padding: 1px 6px; border-radius: 6px; margin-right: 4px; }
+
+    /* シューティング用UI */
+    .game-sub-tabs { grid-template-columns: repeat(3, 1fr); }
+    .shoot-canvas-wrap {
+      position: relative; border-radius: 10px; overflow: hidden;
+      border: 2px solid #334155; background: #0f172a;
+      touch-action: none; user-select: none; -webkit-user-select: none;
+    }
+    #shootCanvas { display: block; width: 100%; height: auto; aspect-ratio: 360 / 460; touch-action: none; }
+    .shoot-diff-bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+    .shoot-diff-btn {
+      margin: 0; padding: 7px 4px; font-size: 0.78rem; border-radius: 8px;
+      background: #f1f5f9; color: #334155; border: 2px solid #cbd5e1;
+    }
+    .shoot-diff-btn.active { border-color: #0066cc; background: #eef6ff; color: #0066cc; }
 </style>
 </head>
 <body>
@@ -585,8 +600,9 @@
 
     <!-- ==================== ゲームタブ ==================== -->
     <div id="tabGame" style="display:none;">
-      <div class="sub-tab-bar">
+      <div class="sub-tab-bar game-sub-tabs">
         <button type="button" class="sub-tab-btn active" id="subTabRunBtn" onclick="switchGameMode('run')">🏃 キャララン</button>
+        <button type="button" class="sub-tab-btn" id="subTabShootBtn" onclick="switchGameMode('shoot')">🚀 シューティング</button>
         <button type="button" class="sub-tab-btn" id="subTabRpgBtn" onclick="switchGameMode('rpg')">⚔️ 放置RPG</button>
       </div>
 
@@ -609,6 +625,32 @@
         </p>
         <div id="gameCharGrid" class="game-char-grid"></div>
         <div id="gameRankingBox" class="game-ranking-box"></div>
+      </div>
+
+      <!-- シューティング画面 -->
+      <div id="gameModeShoot" class="card" style="display:none;">
+        <h2>
+          <span>🚀 プニコン・シューティング</span>
+          <button type="button" class="btn-sub" style="background:#0066cc;" onclick="startShootGame()">▶ スタート</button>
+        </h2>
+        <div class="shoot-diff-bar">
+          <button type="button" class="shoot-diff-btn active" id="shootDiffEasy" onclick="selectShootDiff('easy')">🟢 かんたん</button>
+          <button type="button" class="shoot-diff-btn" id="shootDiffNormal" onclick="selectShootDiff('normal')">🟡 ふつう</button>
+          <button type="button" class="shoot-diff-btn" id="shootDiffHard" onclick="selectShootDiff('hard')">🔴 むずかしい</button>
+        </div>
+        <div class="game-hud">
+          <span>スコア: <strong id="shootScoreVal">0</strong></span>
+          <span>❤️ <strong id="shootHpVal">3</strong></span>
+          <span>🏆 <strong id="shootBestVal">0</strong></span>
+        </div>
+        <div class="shoot-canvas-wrap">
+          <canvas id="shootCanvas" width="360" height="460"></canvas>
+        </div>
+        <p style="font-size:0.78rem; color:#64748b; margin:8px 0 0; text-align:center;">
+          画面のどこでもドラッグで360度移動（オート連射）／ 素早くフリックで無敵回避！
+        </p>
+        <div id="shootCharGrid" class="game-char-grid"></div>
+        <div id="shootRankingBox" class="game-ranking-box"></div>
       </div>
 
       <!-- 放置RPG画面 -->
@@ -804,6 +846,7 @@
     }
     initCalendarSwipe();
     initMiniGame();
+    initShootGame();
     initRpgGame();
   };
 
@@ -870,6 +913,9 @@
   }
 
   function switchTab(tab) {
+    if (tab !== 'photos' && typeof isPhotoSelectMode !== 'undefined' && isPhotoSelectMode) {
+      togglePhotoSelectMode(false);
+    }
     activeTab = tab;
     document.getElementById('tabSplit').style.display = tab === 'split' ? 'block' : 'none';
     document.getElementById('tabCalendar').style.display = tab === 'calendar' ? 'block' : 'none';
@@ -883,9 +929,11 @@
     if (tab === 'photos') renderPhotoGallery();
     if (tab === 'game') {
       if (currentGameMode === 'run') drawMiniGameFrame();
+      else if (currentGameMode === 'shoot') drawShootFrame();
       else startRpgLoop();
     } else {
       stopMiniGameLoop();
+      stopShootLoop();
       stopRpgLoop();
     }
   }
@@ -955,6 +1003,8 @@
       renderPhotoGallery();
       updateGameBestDisplay();
       renderGameRanking();
+      updateShootBestDisplay();
+      renderShootRanking();
     } catch (err) {
       document.getElementById('settlementList').innerText = 'データの取得に失敗しました。';
     }
@@ -2795,15 +2845,22 @@
   function switchGameMode(mode) {
     currentGameMode = mode;
     document.getElementById('gameModeRun').style.display = mode === 'run' ? 'block' : 'none';
+    document.getElementById('gameModeShoot').style.display = mode === 'shoot' ? 'block' : 'none';
     document.getElementById('gameModeRpg').style.display = mode === 'rpg' ? 'block' : 'none';
     document.getElementById('subTabRunBtn').classList.toggle('active', mode === 'run');
+    document.getElementById('subTabShootBtn').classList.toggle('active', mode === 'shoot');
     document.getElementById('subTabRpgBtn').classList.toggle('active', mode === 'rpg');
 
+    stopMiniGameLoop();
+    stopShootLoop();
+    stopRpgLoop();
+
     if (mode === 'run') {
-      stopRpgLoop();
       drawMiniGameFrame();
+    } else if (mode === 'shoot') {
+      drawShootFrame();
+      renderShootRanking();
     } else {
-      stopMiniGameLoop();
       startRpgLoop();
       renderRpg();
     }
@@ -4031,6 +4088,667 @@
       areaEl.innerHTML = `<div class="rpg-room-view"><div class="rpg-room-items">${placedIcons}</div><div class="rpg-room-chars">${roomChars}</div></div>${shopHtml}`;
     }
   }
+
+  // ===== プニコン操作シューティングゲーム =====
+  // ★使いたいキャラクター画像に変更可能（RPG用の images/ares.png 等も指定できます）
+  const SHOOT_CHARS = [
+    { id: 's_char1', name: 'キャラ1', imgSrc: 'images/char1.png', fallbackEmoji: '🐣', speed: 4.4, fireRate: 11, shotType: 'wide' },
+    { id: 's_char2', name: 'キャラ2', imgSrc: 'images/char2.png', fallbackEmoji: '🐱', speed: 5.0, fireRate: 9,  shotType: 'rapid' },
+    { id: 's_char3', name: 'キャラ3', imgSrc: 'images/char3.png', fallbackEmoji: '🐉', speed: 4.0, fireRate: 13, shotType: 'power' }
+  ];
+
+  const SHOOT_DIFFS = {
+    easy:   { key: 'easy',   label: 'かんたん',   spawnBase: 58, spawnMin: 30, bulletSpd: 2.3, enemyHpMult: 1.0, scoreMult: 1.0 },
+    normal: { key: 'normal', label: 'ふつう',     spawnBase: 44, spawnMin: 20, bulletSpd: 3.1, enemyHpMult: 1.3, scoreMult: 1.5 },
+    hard:   { key: 'hard',   label: 'むずかしい', spawnBase: 32, spawnMin: 13, bulletSpd: 3.9, enemyHpMult: 1.7, scoreMult: 2.2 }
+  };
+
+  let shootCharIdx = Number(localStorage.getItem('shoot_char_idx')) || 0;
+  if (shootCharIdx < 0 || shootCharIdx >= SHOOT_CHARS.length) shootCharIdx = 0;
+  let shootDiffKey = localStorage.getItem('shoot_diff_key') || 'easy';
+  if (!SHOOT_DIFFS[shootDiffKey]) shootDiffKey = 'easy';
+
+  const loadedShootImgs = {};
+  let shootAnimId = null;
+  let shootRunning = false;
+  let shootGameOver = false;
+  let shootScore = 0;
+  let shootFrame = 0;
+
+  const S_W = 360, S_H = 460;
+  const sPlayer = { x: 180, y: 380, size: 42, hitR: 9, hp: 3, invFrames: 0, dashFrames: 0, dashVx: 0, dashVy: 0, dashCd: 0 };
+  let sBullets = [];
+  let sEnemies = [];
+  let sEnemyBullets = [];
+  let sParticles = [];
+  let sStarsBg = [];
+
+  // プニコン状態
+  const punicon = {
+    active: false,
+    pointerId: null,
+    originX: 0, originY: 0,
+    curX: 0, curY: 0,
+    dx: 0, dy: 0, // -1.0 ~ 1.0 の正規化ベクトル
+    startTime: 0,
+    maxR: 48
+  };
+
+  function getShootChar() { return SHOOT_CHARS[shootCharIdx] || SHOOT_CHARS[0]; }
+  function getShootDiff() { return SHOOT_DIFFS[shootDiffKey] || SHOOT_DIFFS.easy; }
+  function getShootBestKey() { return 'shoot_best_' + shootDiffKey; }
+
+  function initShootGame() {
+    SHOOT_CHARS.forEach(ch => {
+      const img = new Image();
+      img.onload = () => { loadedShootImgs[ch.id] = img; drawShootFrame(); };
+      img.src = ch.imgSrc;
+    });
+
+    // 背景の星
+    sStarsBg = Array.from({ length: 42 }, () => ({
+      x: Math.random() * S_W,
+      y: Math.random() * S_H,
+      r: 0.8 + Math.random() * 1.6,
+      spd: 0.6 + Math.random() * 1.8
+    }));
+
+    renderShootCharButtons();
+    updateShootDiffButtons();
+    updateShootBestDisplay();
+    renderShootRanking();
+
+    const canvas = document.getElementById('shootCanvas');
+    if (canvas) {
+      const toCanvasPos = (e) => {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: (e.clientX - rect.left) * (S_W / rect.width),
+          y: (e.clientY - rect.top) * (S_H / rect.height)
+        };
+      };
+
+      canvas.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (!shootRunning) {
+          startShootGame();
+          return;
+        }
+        canvas.setPointerCapture(e.pointerId);
+        const pos = toCanvasPos(e);
+        punicon.active = true;
+        punicon.pointerId = e.pointerId;
+        punicon.originX = punicon.curX = pos.x;
+        punicon.originY = punicon.curY = pos.y;
+        punicon.dx = 0;
+        punicon.dy = 0;
+        punicon.startTime = performance.now();
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (!punicon.active || e.pointerId !== punicon.pointerId) return;
+        e.preventDefault();
+        const pos = toCanvasPos(e);
+        const vx = pos.x - punicon.originX;
+        const vy = pos.y - punicon.originY;
+        const dist = Math.hypot(vx, vy);
+
+        if (dist > punicon.maxR) {
+          const ratio = punicon.maxR / dist;
+          punicon.curX = punicon.originX + vx * ratio;
+          punicon.curY = punicon.originY + vy * ratio;
+          punicon.dx = vx / dist;
+          punicon.dy = vy / dist;
+        } else {
+          punicon.curX = pos.x;
+          punicon.curY = pos.y;
+          punicon.dx = dist > 4 ? vx / punicon.maxR : 0;
+          punicon.dy = dist > 4 ? vy / punicon.maxR : 0;
+        }
+      });
+
+      const endPunicon = (e) => {
+        if (!punicon.active || e.pointerId !== punicon.pointerId) return;
+        const elapsed = performance.now() - punicon.startTime;
+        const pos = toCanvasPos(e);
+        const vx = pos.x - punicon.originX;
+        const vy = pos.y - punicon.originY;
+        const dist = Math.hypot(vx, vy);
+
+        // 素早いフリックで無敵ダッシュ（プニコンのころりん回避）
+        if (shootRunning && elapsed < 220 && dist >= 26 && sPlayer.dashCd <= 0) {
+          sPlayer.dashFrames = 13;
+          sPlayer.invFrames = Math.max(sPlayer.invFrames, 18);
+          sPlayer.dashCd = 40;
+          sPlayer.dashVx = (vx / dist) * 10.5;
+          sPlayer.dashVy = (vy / dist) * 10.5;
+          spawnShootParticles(sPlayer.x, sPlayer.y, '#38bdf8', 10);
+        }
+
+        punicon.active = false;
+        punicon.pointerId = null;
+        punicon.dx = 0;
+        punicon.dy = 0;
+      };
+
+      canvas.addEventListener('pointerup', endPunicon);
+      canvas.addEventListener('pointercancel', endPunicon);
+    }
+
+    drawShootFrame();
+  }
+
+  function renderShootCharButtons() {
+    const grid = document.getElementById('shootCharGrid');
+    if (!grid) return;
+    const typeLabel = { wide: '拡散ショット', rapid: '高速連射', power: '高火力' };
+    grid.innerHTML = SHOOT_CHARS.map((ch, idx) => `
+      <button type="button" class="game-char-btn ${idx === shootCharIdx ? 'active' : ''}" onclick="selectShootChar(${idx})">
+        <img class="game-char-icon" src="${escapeHtml(ch.imgSrc)}" alt="${escapeHtml(ch.name)}" onerror="this.style.display='none'">
+        <span>${escapeHtml(ch.name)}</span>
+        <span style="font-size:0.66rem; color:#64748b;">${typeLabel[ch.shotType] || ''}</span>
+      </button>
+    `).join('');
+  }
+
+  function selectShootChar(idx) {
+    shootCharIdx = idx;
+    localStorage.setItem('shoot_char_idx', String(idx));
+    renderShootCharButtons();
+    if (!shootRunning) drawShootFrame();
+  }
+
+  function selectShootDiff(key) {
+    if (!SHOOT_DIFFS[key]) return;
+    shootDiffKey = key;
+    localStorage.setItem('shoot_diff_key', key);
+    stopShootLoop();
+    shootGameOver = false;
+    shootScore = 0;
+    document.getElementById('shootScoreVal').innerText = '0';
+    updateShootDiffButtons();
+    updateShootBestDisplay();
+    renderShootRanking();
+    drawShootFrame();
+  }
+
+  function updateShootDiffButtons() {
+    ['easy', 'normal', 'hard'].forEach(k => {
+      const btn = document.getElementById('shootDiff' + k.charAt(0).toUpperCase() + k.slice(1));
+      if (btn) btn.classList.toggle('active', k === shootDiffKey);
+    });
+  }
+
+  function updateShootBestDisplay() {
+    const best = Number(localStorage.getItem(getShootBestKey())) || 0;
+    const el = document.getElementById('shootBestVal');
+    if (el) el.innerText = best.toLocaleString();
+  }
+
+  function stopShootLoop() {
+    if (shootAnimId) { cancelAnimationFrame(shootAnimId); shootAnimId = null; }
+    shootRunning = false;
+    punicon.active = false;
+    punicon.dx = 0;
+    punicon.dy = 0;
+  }
+
+  function startShootGame() {
+    stopShootLoop();
+    shootRunning = true;
+    shootGameOver = false;
+    shootScore = 0;
+    shootFrame = 0;
+    sPlayer.x = S_W / 2;
+    sPlayer.y = S_H - 76;
+    sPlayer.hp = 3;
+    sPlayer.invFrames = 40;
+    sPlayer.dashFrames = 0;
+    sPlayer.dashCd = 0;
+    sBullets = [];
+    sEnemies = [];
+    sEnemyBullets = [];
+    sParticles = [];
+    document.getElementById('shootScoreVal').innerText = '0';
+    document.getElementById('shootHpVal').innerText = '3';
+    shootLoop();
+  }
+
+  function shootLoop() {
+    if (!shootRunning) return;
+    updateShootGame();
+    drawShootFrame();
+    if (shootRunning) shootAnimId = requestAnimationFrame(shootLoop);
+  }
+
+  function spawnShootParticles(x, y, color, count) {
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 1.2 + Math.random() * 3.2;
+      sParticles.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: 16 + Math.floor(Math.random() * 12), color });
+    }
+  }
+
+  // 難易度ごとに敵の行動パターンを複雑化
+  function spawnShootEnemy() {
+    const diff = getShootDiff();
+    const x = 28 + Math.random() * (S_W - 56);
+    const waveBoost = 1 + Math.min(1.2, shootFrame / 3600);
+
+    // 難易度別に出現する行動タイプを抽選
+    let pool = ['straight', 'sine'];
+    if (diff.key === 'normal') {
+      pool = ['straight', 'sine', 'zigzag', 'aim_dash', 'stop_3way'];
+    } else if (diff.key === 'hard') {
+      pool = ['zigzag', 'aim_dash', 'stop_3way', 'orbit_ring', 'warp_sniper', 'pincer'];
+    }
+
+    const type = pool[Math.floor(Math.random() * pool.length)];
+    const baseHp = (type === 'orbit_ring' || type === 'stop_3way') ? 5 : (type === 'warp_sniper' ? 4 : 2);
+    const hp = Math.max(1, Math.round(baseHp * diff.enemyHpMult * waveBoost));
+    const colors = {
+      straight: '#ef4444', sine: '#f97316', zigzag: '#eab308',
+      aim_dash: '#ec4899', stop_3way: '#a855f7', orbit_ring: '#06b6d4',
+      warp_sniper: '#6366f1', pincer: '#f43f5e'
+    };
+
+    sEnemies.push({
+      type, x, y: -24, startX: x,
+      vx: 0, vy: 1.5,
+      r: (type === 'orbit_ring' || type === 'stop_3way') ? 18 : 14,
+      hp, maxHp: hp,
+      age: 0,
+      phase: Math.random() * Math.PI * 2,
+      color: colors[type] || '#ef4444',
+      score: Math.round((hp * 35 + (diff.key === 'hard' ? 40 : 0)) * diff.scoreMult)
+    });
+  }
+
+  function fireEnemyBullet(x, y, vx, vy, color = '#fb7185') {
+    sEnemyBullets.push({ x, y, vx, vy, r: 4.5, color });
+  }
+
+  function updateShootGame() {
+    const ch = getShootChar();
+    const diff = getShootDiff();
+    shootFrame++;
+
+    // 背景スクロール
+    sStarsBg.forEach(st => {
+      st.y += st.spd;
+      if (st.y > S_H) { st.y = 0; st.x = Math.random() * S_W; }
+    });
+
+    // 自機移動（フリック回避 or プニコン移動）
+    if (sPlayer.invFrames > 0) sPlayer.invFrames--;
+    if (sPlayer.dashCd > 0) sPlayer.dashCd--;
+
+    if (sPlayer.dashFrames > 0) {
+      sPlayer.dashFrames--;
+      sPlayer.x += sPlayer.dashVx;
+      sPlayer.y += sPlayer.dashVy;
+    } else if (punicon.active) {
+      sPlayer.x += punicon.dx * ch.speed;
+      sPlayer.y += punicon.dy * ch.speed;
+    }
+    sPlayer.x = Math.max(20, Math.min(S_W - 20, sPlayer.x));
+    sPlayer.y = Math.max(28, Math.min(S_H - 24, sPlayer.y));
+
+    // オート連射
+    if (shootFrame % ch.fireRate === 0) {
+      if (ch.shotType === 'wide') {
+        sBullets.push({ x: sPlayer.x, y: sPlayer.y - 16, vx: 0, vy: -9.5, dmg: 1.1, r: 4 });
+        sBullets.push({ x: sPlayer.x - 10, y: sPlayer.y - 10, vx: -1.6, vy: -9.0, dmg: 0.9, r: 3.5 });
+        sBullets.push({ x: sPlayer.x + 10, y: sPlayer.y - 10, vx: 1.6, vy: -9.0, dmg: 0.9, r: 3.5 });
+      } else if (ch.shotType === 'rapid') {
+        sBullets.push({ x: sPlayer.x - 7, y: sPlayer.y - 14, vx: 0, vy: -10.5, dmg: 1.0, r: 3.5 });
+        sBullets.push({ x: sPlayer.x + 7, y: sPlayer.y - 14, vx: 0, vy: -10.5, dmg: 1.0, r: 3.5 });
+      } else {
+        sBullets.push({ x: sPlayer.x, y: sPlayer.y - 18, vx: 0, vy: -9.2, dmg: 2.3, r: 6 });
+      }
+    }
+
+    // 敵の出現（時間経過で徐々に加速）
+    const spawnInt = Math.max(diff.spawnMin, Math.floor(diff.spawnBase - shootFrame / 180));
+    if (shootFrame % spawnInt === 0) spawnShootEnemy();
+
+    // 自機弾の移動
+    for (let i = sBullets.length - 1; i >= 0; i--) {
+      const b = sBullets[i];
+      b.x += b.vx; b.y += b.vy;
+      if (b.y < -15 || b.x < -15 || b.x > S_W + 15) sBullets.splice(i, 1);
+    }
+
+    // 敵の更新（行動タイプ別AI）
+    for (let i = sEnemies.length - 1; i >= 0; i--) {
+      const e = sEnemies[i];
+      e.age++;
+      const bSpd = diff.bulletSpd;
+
+      if (e.type === 'straight') {
+        e.y += 1.9;
+        if (e.age === 45 && diff.key !== 'easy') fireEnemyBullet(e.x, e.y, 0, bSpd);
+      } else if (e.type === 'sine') {
+        e.y += 1.65;
+        e.x = e.startX + Math.sin(e.age * 0.08 + e.phase) * 52;
+        if (e.age % 75 === 35) fireEnemyBullet(e.x, e.y, 0, bSpd * 0.9);
+      } else if (e.type === 'zigzag') {
+        e.y += 2.2;
+        e.x += (Math.floor(e.age / 28) % 2 === 0 ? 2.6 : -2.6);
+        if (e.age % 55 === 25) {
+          const ang = Math.atan2(sPlayer.y - e.y, sPlayer.x - e.x);
+          fireEnemyBullet(e.x, e.y, Math.cos(ang) * bSpd, Math.sin(ang) * bSpd, '#fde047');
+        }
+      } else if (e.type === 'aim_dash') {
+        // 画面上部で一瞬止まって自機へロックオン突進
+        if (e.age < 32) {
+          e.y += 2.2;
+        } else if (e.age === 32) {
+          const ang = Math.atan2(sPlayer.y - e.y, sPlayer.x - e.x);
+          e.vx = Math.cos(ang) * (diff.key === 'hard' ? 5.2 : 4.1);
+          e.vy = Math.sin(ang) * (diff.key === 'hard' ? 5.2 : 4.1);
+        } else {
+          e.x += e.vx; e.y += e.vy;
+        }
+      } else if (e.type === 'stop_3way') {
+        // 一定位置でホバリングしながら3-way弾を連射
+        if (e.y < 115) e.y += 2.1;
+        else if (e.age > 170) e.y += 2.4;
+        else e.x += Math.sin(e.age * 0.06) * 1.4;
+
+        if (e.age >= 45 && e.age <= 165 && e.age % 48 === 0) {
+          const baseAng = Math.atan2(sPlayer.y - e.y, sPlayer.x - e.x);
+          [-0.32, 0, 0.32].forEach(off => {
+            fireEnemyBullet(e.x, e.y, Math.cos(baseAng + off) * bSpd, Math.sin(baseAng + off) * bSpd, '#c084fc');
+          });
+        }
+      } else if (e.type === 'orbit_ring') {
+        // 画面中央付近を8の字旋回しながら全方位リング弾
+        const targetY = 120 + Math.sin(e.age * 0.05) * 45;
+        e.y += (targetY - e.y) * 0.06;
+        e.x = S_W / 2 + Math.sin(e.age * 0.045 + e.phase) * 125;
+        if (e.age > 240) e.y += 4;
+        if (e.age >= 40 && e.age <= 220 && e.age % 52 === 0) {
+          const ways = 8;
+          for (let k = 0; k < ways; k++) {
+            const ang = (Math.PI * 2 * k) / ways + e.age * 0.03;
+            fireEnemyBullet(e.x, e.y, Math.cos(ang) * bSpd * 0.85, Math.sin(ang) * bSpd * 0.85, '#22d3ee');
+          }
+        }
+      } else if (e.type === 'warp_sniper') {
+        // 定期的に瞬間移動して予測射撃
+        if (e.age === 1) e.y = 70;
+        if (e.age % 68 === 0 && e.age < 220) {
+          spawnShootParticles(e.x, e.y, '#818cf8', 8);
+          e.x = 34 + Math.random() * (S_W - 68);
+          e.y = 45 + Math.random() * 140;
+          spawnShootParticles(e.x, e.y, '#818cf8', 8);
+          // 自機の現在移動方向を少し先読みして撃つ
+          const predX = sPlayer.x + punicon.dx * ch.speed * 14;
+          const predY = sPlayer.y + punicon.dy * ch.speed * 14;
+          const ang = Math.atan2(predY - e.y, predX - e.x);
+          fireEnemyBullet(e.x, e.y, Math.cos(ang) * bSpd * 1.15, Math.sin(ang) * bSpd * 1.15, '#a5b4fc');
+        }
+        if (e.age >= 220) e.y += 3.5;
+      } else if (e.type === 'pincer') {
+        // 画面端に沿って急降下→自機の高さで横へ急襲
+        if (e.age < 40) {
+          e.y += 4.2;
+          e.x += (e.startX < S_W / 2 ? -1.4 : 1.4);
+        } else if (e.age === 40) {
+          e.vx = (sPlayer.x > e.x ? 1 : -1) * 4.8;
+          e.vy = 1.1;
+          fireEnemyBullet(e.x, e.y, 0, bSpd, '#fb7185');
+        } else {
+          e.x += e.vx; e.y += e.vy;
+        }
+      }
+
+      e.x = Math.max(16, Math.min(S_W - 16, e.x));
+
+      // 自機弾との当たり判定
+      let dead = false;
+      for (let j = sBullets.length - 1; j >= 0; j--) {
+        const b = sBullets[j];
+        if (Math.hypot(e.x - b.x, e.y - b.y) < e.r + b.r) {
+          e.hp -= b.dmg;
+          sBullets.splice(j, 1);
+          spawnShootParticles(b.x, b.y, '#fef08a', 3);
+          if (e.hp <= 0) {
+            dead = true;
+            shootScore += e.score;
+            document.getElementById('shootScoreVal').innerText = shootScore.toLocaleString();
+            spawnShootParticles(e.x, e.y, e.color, 12);
+            break;
+          }
+        }
+      }
+
+      if (dead || e.y > S_H + 35 || e.x < -40 || e.x > S_W + 40) {
+        sEnemies.splice(i, 1);
+        continue;
+      }
+
+      // 自機との衝突判定
+      if (sPlayer.invFrames <= 0 && Math.hypot(e.x - sPlayer.x, e.y - sPlayer.y) < e.r + sPlayer.hitR) {
+        damageShootPlayer();
+        if (!shootRunning) return;
+      }
+    }
+
+    // 敵弾の更新＆当たり判定
+    for (let i = sEnemyBullets.length - 1; i >= 0; i--) {
+      const eb = sEnemyBullets[i];
+      eb.x += eb.vx; eb.y += eb.vy;
+      if (eb.y < -15 || eb.y > S_H + 15 || eb.x < -15 || eb.x > S_W + 15) {
+        sEnemyBullets.splice(i, 1);
+        continue;
+      }
+      if (sPlayer.invFrames <= 0 && Math.hypot(eb.x - sPlayer.x, eb.y - sPlayer.y) < eb.r + sPlayer.hitR) {
+        sEnemyBullets.splice(i, 1);
+        damageShootPlayer();
+        if (!shootRunning) return;
+      }
+    }
+
+    // パーティクル更新
+    for (let i = sParticles.length - 1; i >= 0; i--) {
+      const p = sParticles[i];
+      p.x += p.vx; p.y += p.vy; p.life--;
+      if (p.life <= 0) sParticles.splice(i, 1);
+    }
+
+    if (shootFrame % 12 === 0) {
+      shootScore += Math.round(2 * diff.scoreMult);
+      document.getElementById('shootScoreVal').innerText = shootScore.toLocaleString();
+    }
+  }
+
+  function damageShootPlayer() {
+    sPlayer.hp--;
+    sPlayer.invFrames = 75;
+    document.getElementById('shootHpVal').innerText = String(Math.max(0, sPlayer.hp));
+    spawnShootParticles(sPlayer.x, sPlayer.y, '#ef4444', 18);
+    if (sPlayer.hp <= 0) {
+      shootRunning = false;
+      shootGameOver = true;
+      punicon.active = false;
+      const bestKey = getShootBestKey();
+      const curBest = Number(localStorage.getItem(bestKey)) || 0;
+      if (shootScore > curBest) {
+        localStorage.setItem(bestKey, String(shootScore));
+        updateShootBestDisplay();
+      }
+      savePlayerGameScore('shoot_' + shootDiffKey, shootScore);
+      renderShootRanking();
+    }
+  }
+
+  function drawShootFrame() {
+    const canvas = document.getElementById('shootCanvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const ch = getShootChar();
+    const diff = getShootDiff();
+    const charImg = loadedShootImgs[ch.id];
+
+    // 宇宙背景
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, S_W, S_H);
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    sStarsBg.forEach(st => {
+      ctx.beginPath();
+      ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // パーティクル
+    sParticles.forEach(p => {
+      ctx.globalAlpha = Math.max(0, p.life / 24);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+
+    // 自機弾
+    ctx.fillStyle = '#38bdf8';
+    sBullets.forEach(b => {
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // 敵
+    sEnemies.forEach(e => {
+      ctx.fillStyle = e.color;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // HPバー（複数HPの敵のみ）
+      if (e.maxHp > 2) {
+        const bw = e.r * 2;
+        ctx.fillStyle = 'rgba(0,0,0,0.5)';
+        ctx.fillRect(e.x - e.r, e.y - e.r - 7, bw, 4);
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(e.x - e.r, e.y - e.r - 7, bw * Math.max(0, e.hp / e.maxHp), 4);
+      }
+    });
+
+    // 敵弾
+    sEnemyBullets.forEach(eb => {
+      ctx.fillStyle = eb.color;
+      ctx.beginPath();
+      ctx.arc(eb.x, eb.y, eb.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(eb.x, eb.y, eb.r * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // 自機（画像描画＋無敵時/回避時の点滅）
+    const blinkHide = sPlayer.invFrames > 0 && Math.floor(sPlayer.invFrames / 4) % 2 === 0;
+    if (!blinkHide) {
+      if (sPlayer.dashFrames > 0) {
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(sPlayer.x, sPlayer.y, sPlayer.size * 0.58, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if (charImg) {
+        ctx.drawImage(charImg, sPlayer.x - sPlayer.size / 2, sPlayer.y - sPlayer.size / 2, sPlayer.size, sPlayer.size);
+      } else {
+        ctx.font = '32px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(ch.fallbackEmoji, sPlayer.x, sPlayer.y);
+      }
+      // 当たり判定コア（小さめの白い点）
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.beginPath();
+      ctx.arc(sPlayer.x, sPlayer.y, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // プニコン（仮想スティック）の描画
+    if (punicon.active && shootRunning) {
+      // 外周リング
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.16)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(punicon.originX, punicon.originY, punicon.maxR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 中心からつまみへのガイド線
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(punicon.originX, punicon.originY);
+      ctx.lineTo(punicon.curX, punicon.curY);
+      ctx.stroke();
+
+      // つまみ（ぷにっ）
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.72)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(punicon.curX, punicon.curY, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // スタート前・ゲームオーバー表示
+    if (!shootRunning) {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+      ctx.fillRect(0, 0, S_W, S_H);
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'bold 21px sans-serif';
+      const title = shootGameOver ? `GAME OVER! (${shootScore.toLocaleString()}点)` : `シューティング（${diff.label}）`;
+      ctx.fillText(title, S_W / 2, S_H / 2 - 14);
+      ctx.font = '13px sans-serif';
+      ctx.fillText(shootGameOver ? 'タップでもう一度遊ぶ' : '画面タップでスタート！', S_W / 2, S_H / 2 + 16);
+    }
+  }
+
+  function renderShootRanking() {
+    const box = document.getElementById('shootRankingBox');
+    if (!box) return;
+    const diff = getShootDiff();
+    const targetId = 'shoot_' + diff.key;
+    const list = allGameScores
+      .filter(s => String(s.CharID) === targetId)
+      .sort((a, b) => (Number(b.Score) || 0) - (Number(a.Score) || 0));
+    const medals = ['🥇', '🥈', '🥉'];
+    const rowsHtml = list.length === 0
+      ? '<p style="color:#64748b; font-size:0.85rem; margin:0;">まだ記録がありません</p>'
+      : list.map((s, idx) => {
+          const isMe = String(s.Player) === currentUser;
+          return `
+            <div class="game-rank-row ${isMe ? 'me' : ''}">
+              <span>${medals[idx] || (idx + 1) + '位'} ${escapeHtml(s.Player)}</span>
+              <strong>${Number(s.Score).toLocaleString()}点</strong>
+            </div>
+          `;
+        }).join('');
+
+    box.innerHTML = `
+      <div class="game-ranking-title">🏆 今週のシューティング（${escapeHtml(diff.label)}）ランキング</div>
+      ${rowsHtml}
+    `;
+  }
+
 </script>
 </body>
 </html>
