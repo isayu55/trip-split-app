@@ -375,6 +375,31 @@
       background: #f1f5f9; color: #334155; border: 2px solid #cbd5e1;
     }
     .shoot-diff-btn.active { border-color: #0066cc; background: #eef6ff; color: #0066cc; }
+    /* ゲームタブ全体：スマホでの長押し・連打による文字ハイライト防止 */
+    #tabGame, #tabGame * {
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .game-canvas-wrap, #gameCanvas, .shoot-canvas-wrap, #shootCanvas {
+      touch-action: none;
+    }
+
+    /* 純愛ゲージバー */
+    .shoot-gauge-wrap {
+      background: #1e293b; border-radius: 8px; padding: 6px 10px; margin-bottom: 8px;
+      display: flex; align-items: center; gap: 8px; color: #fff; font-size: 0.78rem; font-weight: bold;
+    }
+    .shoot-gauge-track {
+      flex: 1; height: 10px; background: #334155; border-radius: 6px; overflow: hidden; border: 1px solid #475569;
+    }
+    .shoot-gauge-fill {
+      height: 100%; width: 0%;
+      background: linear-gradient(90deg, #ec4899, #f472b6, #ffffff);
+      transition: width 0.12s;
+    }
+
 </style>
 </head>
 <body>
@@ -643,13 +668,17 @@
           <span>❤️ <strong id="shootHpVal">3</strong></span>
           <span>🏆 <strong id="shootBestVal">0</strong></span>
         </div>
+        <div class="shoot-gauge-wrap">
+          <span>💖 純愛ゲージ</span>
+          <div class="shoot-gauge-track"><div id="shootGaugeFill" class="shoot-gauge-fill"></div></div>
+          <span id="shootGaugeText" style="min-width:34px; text-align:right;">0%</span>
+        </div>
         <div class="shoot-canvas-wrap">
           <canvas id="shootCanvas" width="360" height="460"></canvas>
         </div>
         <p style="font-size:0.78rem; color:#64748b; margin:8px 0 0; text-align:center;">
-          画面のどこでもドラッグで360度移動（オート連射）／ 素早くフリックで無敵回避！
+          ドラッグで360度移動（自動で刀を投げる）／ 素早くフリックで無敵回避！
         </p>
-        <div id="shootCharGrid" class="game-char-grid"></div>
         <div id="shootRankingBox" class="game-ranking-box"></div>
       </div>
 
@@ -4089,35 +4118,39 @@
     }
   }
 
-  // ===== プニコン操作シューティングゲーム =====
-  // ★使いたいキャラクター画像に変更可能（RPG用の images/ares.png 等も指定できます）
-  const SHOOT_CHARS = [
-    { id: 's_char1', name: 'キャラ1', imgSrc: 'images/char1.png', fallbackEmoji: '🐣', speed: 4.4, fireRate: 11, shotType: 'wide' },
-    { id: 's_char2', name: 'キャラ2', imgSrc: 'images/char2.png', fallbackEmoji: '🐱', speed: 5.0, fireRate: 9,  shotType: 'rapid' },
-    { id: 's_char3', name: 'キャラ3', imgSrc: 'images/char3.png', fallbackEmoji: '🐉', speed: 4.0, fireRate: 13, shotType: 'power' }
-  ];
-
-  const SHOOT_DIFFS = {
-    easy:   { key: 'easy',   label: 'かんたん',   spawnBase: 58, spawnMin: 30, bulletSpd: 2.3, enemyHpMult: 1.0, scoreMult: 1.0 },
-    normal: { key: 'normal', label: 'ふつう',     spawnBase: 44, spawnMin: 20, bulletSpd: 3.1, enemyHpMult: 1.3, scoreMult: 1.5 },
-    hard:   { key: 'hard',   label: 'むずかしい', spawnBase: 32, spawnMin: 13, bulletSpd: 3.9, enemyHpMult: 1.7, scoreMult: 2.2 }
+  // ===== プニコン操作シューティングゲーム（char4.png固定・刀投げ・純愛ビーム） =====
+  const SHOOT_CHAR = {
+    imgSrc: 'images/char4.png',
+    fallbackEmoji: '⚔️',
+    speed: 4.8,
+    fireRate: 11
   };
 
-  let shootCharIdx = Number(localStorage.getItem('shoot_char_idx')) || 0;
-  if (shootCharIdx < 0 || shootCharIdx >= SHOOT_CHARS.length) shootCharIdx = 0;
+  const SHOOT_DIFFS = {
+    easy:   { key: 'easy',   label: 'かんたん',   spawnBase: 52, spawnMin: 26, bulletSpd: 2.3, scoreMult: 1.0 },
+    normal: { key: 'normal', label: 'ふつう',     spawnBase: 38, spawnMin: 17, bulletSpd: 3.1, scoreMult: 1.5 },
+    hard:   { key: 'hard',   label: 'むずかしい', spawnBase: 26, spawnMin: 11, bulletSpd: 3.9, scoreMult: 2.2 }
+  };
+
   let shootDiffKey = localStorage.getItem('shoot_diff_key') || 'easy';
   if (!SHOOT_DIFFS[shootDiffKey]) shootDiffKey = 'easy';
 
-  const loadedShootImgs = {};
+  let shootCharImg = null;
   let shootAnimId = null;
   let shootRunning = false;
   let shootGameOver = false;
   let shootScore = 0;
   let shootFrame = 0;
 
+  // 純愛ゲージ＆必殺技演出状態
+  let shootGauge = 0;            // 0 ~ 100
+  const SHOOT_GAUGE_PER_KILL = 10; // 敵10体撃破で満タン
+  let shootUltState = 'none';    // 'none' | 'cutin' | 'beam'
+  let shootUltTimer = 0;
+
   const S_W = 360, S_H = 460;
-  const sPlayer = { x: 180, y: 380, size: 42, hitR: 9, hp: 3, invFrames: 0, dashFrames: 0, dashVx: 0, dashVy: 0, dashCd: 0 };
-  let sBullets = [];
+  const sPlayer = { x: 180, y: 380, size: 46, hitR: 9, hp: 3, invFrames: 0, dashFrames: 0, dashVx: 0, dashVy: 0, dashCd: 0 };
+  let sSwords = [];
   let sEnemies = [];
   let sEnemyBullets = [];
   let sParticles = [];
@@ -4129,23 +4162,27 @@
     pointerId: null,
     originX: 0, originY: 0,
     curX: 0, curY: 0,
-    dx: 0, dy: 0, // -1.0 ~ 1.0 の正規化ベクトル
+    dx: 0, dy: 0,
     startTime: 0,
     maxR: 48
   };
 
-  function getShootChar() { return SHOOT_CHARS[shootCharIdx] || SHOOT_CHARS[0]; }
   function getShootDiff() { return SHOOT_DIFFS[shootDiffKey] || SHOOT_DIFFS.easy; }
   function getShootBestKey() { return 'shoot_best_' + shootDiffKey; }
 
-  function initShootGame() {
-    SHOOT_CHARS.forEach(ch => {
-      const img = new Image();
-      img.onload = () => { loadedShootImgs[ch.id] = img; drawShootFrame(); };
-      img.src = ch.imgSrc;
-    });
+  function updateShootGaugeUI() {
+    const pct = Math.max(0, Math.min(100, Math.round(shootGauge)));
+    const fill = document.getElementById('shootGaugeFill');
+    const txt = document.getElementById('shootGaugeText');
+    if (fill) fill.style.width = pct + '%';
+    if (txt) txt.innerText = pct + '%';
+  }
 
-    // 背景の星
+  function initShootGame() {
+    const img = new Image();
+    img.onload = () => { shootCharImg = img; drawShootFrame(); };
+    img.src = SHOOT_CHAR.imgSrc;
+
     sStarsBg = Array.from({ length: 42 }, () => ({
       x: Math.random() * S_W,
       y: Math.random() * S_H,
@@ -4153,9 +4190,9 @@
       spd: 0.6 + Math.random() * 1.8
     }));
 
-    renderShootCharButtons();
     updateShootDiffButtons();
     updateShootBestDisplay();
+    updateShootGaugeUI();
     renderShootRanking();
 
     const canvas = document.getElementById('shootCanvas');
@@ -4215,8 +4252,8 @@
         const vy = pos.y - punicon.originY;
         const dist = Math.hypot(vx, vy);
 
-        // 素早いフリックで無敵ダッシュ（プニコンのころりん回避）
-        if (shootRunning && elapsed < 220 && dist >= 26 && sPlayer.dashCd <= 0) {
+        // 素早いフリックで無敵回避
+        if (shootRunning && shootUltState === 'none' && elapsed < 220 && dist >= 26 && sPlayer.dashCd <= 0) {
           sPlayer.dashFrames = 13;
           sPlayer.invFrames = Math.max(sPlayer.invFrames, 18);
           sPlayer.dashCd = 40;
@@ -4238,26 +4275,6 @@
     drawShootFrame();
   }
 
-  function renderShootCharButtons() {
-    const grid = document.getElementById('shootCharGrid');
-    if (!grid) return;
-    const typeLabel = { wide: '拡散ショット', rapid: '高速連射', power: '高火力' };
-    grid.innerHTML = SHOOT_CHARS.map((ch, idx) => `
-      <button type="button" class="game-char-btn ${idx === shootCharIdx ? 'active' : ''}" onclick="selectShootChar(${idx})">
-        <img class="game-char-icon" src="${escapeHtml(ch.imgSrc)}" alt="${escapeHtml(ch.name)}" onerror="this.style.display='none'">
-        <span>${escapeHtml(ch.name)}</span>
-        <span style="font-size:0.66rem; color:#64748b;">${typeLabel[ch.shotType] || ''}</span>
-      </button>
-    `).join('');
-  }
-
-  function selectShootChar(idx) {
-    shootCharIdx = idx;
-    localStorage.setItem('shoot_char_idx', String(idx));
-    renderShootCharButtons();
-    if (!shootRunning) drawShootFrame();
-  }
-
   function selectShootDiff(key) {
     if (!SHOOT_DIFFS[key]) return;
     shootDiffKey = key;
@@ -4265,9 +4282,12 @@
     stopShootLoop();
     shootGameOver = false;
     shootScore = 0;
+    shootGauge = 0;
+    shootUltState = 'none';
     document.getElementById('shootScoreVal').innerText = '0';
     updateShootDiffButtons();
     updateShootBestDisplay();
+    updateShootGaugeUI();
     renderShootRanking();
     drawShootFrame();
   }
@@ -4299,18 +4319,22 @@
     shootGameOver = false;
     shootScore = 0;
     shootFrame = 0;
+    shootGauge = 0;
+    shootUltState = 'none';
+    shootUltTimer = 0;
     sPlayer.x = S_W / 2;
     sPlayer.y = S_H - 76;
     sPlayer.hp = 3;
     sPlayer.invFrames = 40;
     sPlayer.dashFrames = 0;
     sPlayer.dashCd = 0;
-    sBullets = [];
+    sSwords = [];
     sEnemies = [];
     sEnemyBullets = [];
     sParticles = [];
     document.getElementById('shootScoreVal').innerText = '0';
     document.getElementById('shootHpVal').innerText = '3';
+    updateShootGaugeUI();
     shootLoop();
   }
 
@@ -4324,18 +4348,31 @@
   function spawnShootParticles(x, y, color, count) {
     for (let i = 0; i < count; i++) {
       const ang = Math.random() * Math.PI * 2;
-      const spd = 1.2 + Math.random() * 3.2;
-      sParticles.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: 16 + Math.floor(Math.random() * 12), color });
+      const spd = 1.2 + Math.random() * 3.8;
+      sParticles.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: 16 + Math.floor(Math.random() * 14), color });
     }
   }
 
-  // 難易度ごとに敵の行動パターンを複雑化
+  // 必殺技：敵・敵弾を全消し
+  function wipeAllEnemiesWithBeam() {
+    sEnemies.forEach(e => {
+      shootScore += e.score;
+      spawnShootParticles(e.x, e.y, '#f472b6', 16);
+      spawnShootParticles(e.x, e.y, '#ffffff', 8);
+    });
+    sEnemyBullets.forEach(eb => {
+      spawnShootParticles(eb.x, eb.y, '#fbcfe8', 4);
+    });
+    sEnemies = [];
+    sEnemyBullets = [];
+    document.getElementById('shootScoreVal').innerText = shootScore.toLocaleString();
+  }
+
+  // 敵はすべて1撃（HP=1）で消滅、難易度で動きが複雑化
   function spawnShootEnemy() {
     const diff = getShootDiff();
     const x = 28 + Math.random() * (S_W - 56);
-    const waveBoost = 1 + Math.min(1.2, shootFrame / 3600);
 
-    // 難易度別に出現する行動タイプを抽選
     let pool = ['straight', 'sine'];
     if (diff.key === 'normal') {
       pool = ['straight', 'sine', 'zigzag', 'aim_dash', 'stop_3way'];
@@ -4344,8 +4381,6 @@
     }
 
     const type = pool[Math.floor(Math.random() * pool.length)];
-    const baseHp = (type === 'orbit_ring' || type === 'stop_3way') ? 5 : (type === 'warp_sniper' ? 4 : 2);
-    const hp = Math.max(1, Math.round(baseHp * diff.enemyHpMult * waveBoost));
     const colors = {
       straight: '#ef4444', sine: '#f97316', zigzag: '#eab308',
       aim_dash: '#ec4899', stop_3way: '#a855f7', orbit_ring: '#06b6d4',
@@ -4354,13 +4389,12 @@
 
     sEnemies.push({
       type, x, y: -24, startX: x,
-      vx: 0, vy: 1.5,
-      r: (type === 'orbit_ring' || type === 'stop_3way') ? 18 : 14,
-      hp, maxHp: hp,
+      vx: 0, vy: 1.6,
+      r: (type === 'orbit_ring' || type === 'stop_3way') ? 16 : 14,
       age: 0,
       phase: Math.random() * Math.PI * 2,
       color: colors[type] || '#ef4444',
-      score: Math.round((hp * 35 + (diff.key === 'hard' ? 40 : 0)) * diff.scoreMult)
+      score: Math.round((50 + (diff.key === 'hard' ? 40 : 0)) * diff.scoreMult)
     });
   }
 
@@ -4369,17 +4403,44 @@
   }
 
   function updateShootGame() {
-    const ch = getShootChar();
+    // 1. カットイン演出中（画面完全一時停止）
+    if (shootUltState === 'cutin') {
+      shootUltTimer--;
+      if (shootUltTimer <= 0) {
+        shootUltState = 'beam';
+        shootUltTimer = 50;
+        sPlayer.invFrames = 80;
+        wipeAllEnemiesWithBeam();
+      }
+      return;
+    }
+
+    // 2. 特大ビーム発射中（パーティクルのみ動かして敵・弾を全消去維持）
+    if (shootUltState === 'beam') {
+      shootUltTimer--;
+      if (sEnemies.length > 0 || sEnemyBullets.length > 0) wipeAllEnemiesWithBeam();
+      for (let i = sParticles.length - 1; i >= 0; i--) {
+        const p = sParticles[i];
+        p.x += p.vx; p.y += p.vy; p.life--;
+        if (p.life <= 0) sParticles.splice(i, 1);
+      }
+      if (shootUltTimer <= 0) {
+        shootUltState = 'none';
+        shootGauge = 0;
+        updateShootGaugeUI();
+      }
+      return;
+    }
+
+    // 3. 通常プレイ
     const diff = getShootDiff();
     shootFrame++;
 
-    // 背景スクロール
     sStarsBg.forEach(st => {
       st.y += st.spd;
       if (st.y > S_H) { st.y = 0; st.x = Math.random() * S_W; }
     });
 
-    // 自機移動（フリック回避 or プニコン移動）
     if (sPlayer.invFrames > 0) sPlayer.invFrames--;
     if (sPlayer.dashCd > 0) sPlayer.dashCd--;
 
@@ -4388,48 +4449,41 @@
       sPlayer.x += sPlayer.dashVx;
       sPlayer.y += sPlayer.dashVy;
     } else if (punicon.active) {
-      sPlayer.x += punicon.dx * ch.speed;
-      sPlayer.y += punicon.dy * ch.speed;
+      sPlayer.x += punicon.dx * SHOOT_CHAR.speed;
+      sPlayer.y += punicon.dy * SHOOT_CHAR.speed;
     }
-    sPlayer.x = Math.max(20, Math.min(S_W - 20, sPlayer.x));
+    sPlayer.x = Math.max(22, Math.min(S_W - 22, sPlayer.x));
     sPlayer.y = Math.max(28, Math.min(S_H - 24, sPlayer.y));
 
-    // オート連射
-    if (shootFrame % ch.fireRate === 0) {
-      if (ch.shotType === 'wide') {
-        sBullets.push({ x: sPlayer.x, y: sPlayer.y - 16, vx: 0, vy: -9.5, dmg: 1.1, r: 4 });
-        sBullets.push({ x: sPlayer.x - 10, y: sPlayer.y - 10, vx: -1.6, vy: -9.0, dmg: 0.9, r: 3.5 });
-        sBullets.push({ x: sPlayer.x + 10, y: sPlayer.y - 10, vx: 1.6, vy: -9.0, dmg: 0.9, r: 3.5 });
-      } else if (ch.shotType === 'rapid') {
-        sBullets.push({ x: sPlayer.x - 7, y: sPlayer.y - 14, vx: 0, vy: -10.5, dmg: 1.0, r: 3.5 });
-        sBullets.push({ x: sPlayer.x + 7, y: sPlayer.y - 14, vx: 0, vy: -10.5, dmg: 1.0, r: 3.5 });
-      } else {
-        sBullets.push({ x: sPlayer.x, y: sPlayer.y - 18, vx: 0, vy: -9.2, dmg: 2.3, r: 6 });
-      }
+    // オート連射：刀を投げる
+    if (shootFrame % SHOOT_CHAR.fireRate === 0) {
+      sSwords.push({ x: sPlayer.x, y: sPlayer.y - 18, vx: 0, vy: -9.5, r: 10, angle: 0, rotSpd: 0.38 });
     }
 
-    // 敵の出現（時間経過で徐々に加速）
+    // 敵の出現
     const spawnInt = Math.max(diff.spawnMin, Math.floor(diff.spawnBase - shootFrame / 180));
     if (shootFrame % spawnInt === 0) spawnShootEnemy();
 
-    // 自機弾の移動
-    for (let i = sBullets.length - 1; i >= 0; i--) {
-      const b = sBullets[i];
-      b.x += b.vx; b.y += b.vy;
-      if (b.y < -15 || b.x < -15 || b.x > S_W + 15) sBullets.splice(i, 1);
+    // 刀の移動・回転
+    for (let i = sSwords.length - 1; i >= 0; i--) {
+      const sw = sSwords[i];
+      sw.x += sw.vx;
+      sw.y += sw.vy;
+      sw.angle += sw.rotSpd;
+      if (sw.y < -25 || sw.x < -25 || sw.x > S_W + 25) sSwords.splice(i, 1);
     }
 
-    // 敵の更新（行動タイプ別AI）
+    // 敵の更新＆当たり判定（1発当たったら即消滅）
     for (let i = sEnemies.length - 1; i >= 0; i--) {
       const e = sEnemies[i];
       e.age++;
       const bSpd = diff.bulletSpd;
 
       if (e.type === 'straight') {
-        e.y += 1.9;
+        e.y += 2.0;
         if (e.age === 45 && diff.key !== 'easy') fireEnemyBullet(e.x, e.y, 0, bSpd);
       } else if (e.type === 'sine') {
-        e.y += 1.65;
+        e.y += 1.7;
         e.x = e.startX + Math.sin(e.age * 0.08 + e.phase) * 52;
         if (e.age % 75 === 35) fireEnemyBullet(e.x, e.y, 0, bSpd * 0.9);
       } else if (e.type === 'zigzag') {
@@ -4440,7 +4494,6 @@
           fireEnemyBullet(e.x, e.y, Math.cos(ang) * bSpd, Math.sin(ang) * bSpd, '#fde047');
         }
       } else if (e.type === 'aim_dash') {
-        // 画面上部で一瞬止まって自機へロックオン突進
         if (e.age < 32) {
           e.y += 2.2;
         } else if (e.age === 32) {
@@ -4451,11 +4504,9 @@
           e.x += e.vx; e.y += e.vy;
         }
       } else if (e.type === 'stop_3way') {
-        // 一定位置でホバリングしながら3-way弾を連射
         if (e.y < 115) e.y += 2.1;
         else if (e.age > 170) e.y += 2.4;
         else e.x += Math.sin(e.age * 0.06) * 1.4;
-
         if (e.age >= 45 && e.age <= 165 && e.age % 48 === 0) {
           const baseAng = Math.atan2(sPlayer.y - e.y, sPlayer.x - e.x);
           [-0.32, 0, 0.32].forEach(off => {
@@ -4463,35 +4514,30 @@
           });
         }
       } else if (e.type === 'orbit_ring') {
-        // 画面中央付近を8の字旋回しながら全方位リング弾
         const targetY = 120 + Math.sin(e.age * 0.05) * 45;
         e.y += (targetY - e.y) * 0.06;
         e.x = S_W / 2 + Math.sin(e.age * 0.045 + e.phase) * 125;
         if (e.age > 240) e.y += 4;
         if (e.age >= 40 && e.age <= 220 && e.age % 52 === 0) {
-          const ways = 8;
-          for (let k = 0; k < ways; k++) {
-            const ang = (Math.PI * 2 * k) / ways + e.age * 0.03;
+          for (let k = 0; k < 8; k++) {
+            const ang = (Math.PI * 2 * k) / 8 + e.age * 0.03;
             fireEnemyBullet(e.x, e.y, Math.cos(ang) * bSpd * 0.85, Math.sin(ang) * bSpd * 0.85, '#22d3ee');
           }
         }
       } else if (e.type === 'warp_sniper') {
-        // 定期的に瞬間移動して予測射撃
         if (e.age === 1) e.y = 70;
         if (e.age % 68 === 0 && e.age < 220) {
           spawnShootParticles(e.x, e.y, '#818cf8', 8);
           e.x = 34 + Math.random() * (S_W - 68);
           e.y = 45 + Math.random() * 140;
           spawnShootParticles(e.x, e.y, '#818cf8', 8);
-          // 自機の現在移動方向を少し先読みして撃つ
-          const predX = sPlayer.x + punicon.dx * ch.speed * 14;
-          const predY = sPlayer.y + punicon.dy * ch.speed * 14;
+          const predX = sPlayer.x + punicon.dx * SHOOT_CHAR.speed * 14;
+          const predY = sPlayer.y + punicon.dy * SHOOT_CHAR.speed * 14;
           const ang = Math.atan2(predY - e.y, predX - e.x);
           fireEnemyBullet(e.x, e.y, Math.cos(ang) * bSpd * 1.15, Math.sin(ang) * bSpd * 1.15, '#a5b4fc');
         }
         if (e.age >= 220) e.y += 3.5;
       } else if (e.type === 'pincer') {
-        // 画面端に沿って急降下→自機の高さで横へ急襲
         if (e.age < 40) {
           e.y += 4.2;
           e.x += (e.startX < S_W / 2 ? -1.4 : 1.4);
@@ -4506,37 +4552,41 @@
 
       e.x = Math.max(16, Math.min(S_W - 16, e.x));
 
-      // 自機弾との当たり判定
+      // 刀との当たり判定（1撃で撃破）
       let dead = false;
-      for (let j = sBullets.length - 1; j >= 0; j--) {
-        const b = sBullets[j];
-        if (Math.hypot(e.x - b.x, e.y - b.y) < e.r + b.r) {
-          e.hp -= b.dmg;
-          sBullets.splice(j, 1);
-          spawnShootParticles(b.x, b.y, '#fef08a', 3);
-          if (e.hp <= 0) {
-            dead = true;
-            shootScore += e.score;
-            document.getElementById('shootScoreVal').innerText = shootScore.toLocaleString();
-            spawnShootParticles(e.x, e.y, e.color, 12);
-            break;
+      for (let j = sSwords.length - 1; j >= 0; j--) {
+        const sw = sSwords[j];
+        if (Math.hypot(e.x - sw.x, e.y - sw.y) < e.r + sw.r) {
+          sSwords.splice(j, 1);
+          dead = true;
+          shootScore += e.score;
+          document.getElementById('shootScoreVal').innerText = shootScore.toLocaleString();
+          spawnShootParticles(e.x, e.y, e.color, 12);
+
+          // 純愛ゲージ加算 → 100%でカットイン発動！
+          shootGauge = Math.min(100, shootGauge + SHOOT_GAUGE_PER_KILL);
+          updateShootGaugeUI();
+          if (shootGauge >= 100) {
+            shootUltState = 'cutin';
+            shootUltTimer = 85; // 約1.4秒一時停止＆ドアップ演出
           }
+          break;
         }
       }
 
       if (dead || e.y > S_H + 35 || e.x < -40 || e.x > S_W + 40) {
         sEnemies.splice(i, 1);
+        if (shootUltState === 'cutin') return;
         continue;
       }
 
-      // 自機との衝突判定
       if (sPlayer.invFrames <= 0 && Math.hypot(e.x - sPlayer.x, e.y - sPlayer.y) < e.r + sPlayer.hitR) {
         damageShootPlayer();
         if (!shootRunning) return;
       }
     }
 
-    // 敵弾の更新＆当たり判定
+    // 敵弾の更新
     for (let i = sEnemyBullets.length - 1; i >= 0; i--) {
       const eb = sEnemyBullets[i];
       eb.x += eb.vx; eb.y += eb.vy;
@@ -4551,7 +4601,6 @@
       }
     }
 
-    // パーティクル更新
     for (let i = sParticles.length - 1; i >= 0; i--) {
       const p = sParticles[i];
       p.x += p.vx; p.y += p.vy; p.life--;
@@ -4584,13 +4633,54 @@
     }
   }
 
+  // 回転する日本刀の描画
+  function drawKatana(ctx, sw) {
+    ctx.save();
+    ctx.translate(sw.x, sw.y);
+    ctx.rotate(sw.angle);
+
+    // 刀身（銀色＋先端シャープ）
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath();
+    ctx.moveTo(0, -15);
+    ctx.lineTo(3, -10);
+    ctx.lineTo(2.5, 4);
+    ctx.lineTo(-2.5, 4);
+    ctx.lineTo(-2.5, -11);
+    ctx.closePath();
+    ctx.fill();
+
+    // 刃の白いハイライト
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0.5, -11, 1.5, 14);
+
+    // 鍔（つば：金色）
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(-5, 3.5, 10, 2.8);
+
+    // 柄（つか：黒＋赤のアクセント）
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(-2, 6, 4, 8);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(-2, 8, 4, 2);
+    ctx.fillRect(-2, 11, 4, 2);
+
+    ctx.restore();
+  }
+
   function drawShootFrame() {
     const canvas = document.getElementById('shootCanvas');
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
-    const ch = getShootChar();
     const diff = getShootDiff();
-    const charImg = loadedShootImgs[ch.id];
+
+    ctx.save();
+
+    // ビーム発射中は画面を小刻みに揺らす
+    if (shootUltState === 'beam') {
+      const shake = (shootUltTimer / 50) * 6;
+      ctx.translate((Math.random() - 0.5) * shake * 2, (Math.random() - 0.5) * shake * 2);
+    }
 
     // 宇宙背景
     ctx.fillStyle = '#0f172a';
@@ -4607,18 +4697,13 @@
       ctx.globalAlpha = Math.max(0, p.life / 24);
       ctx.fillStyle = p.color;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 2.8, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
       ctx.fill();
     });
     ctx.globalAlpha = 1;
 
-    // 自機弾
-    ctx.fillStyle = '#38bdf8';
-    sBullets.forEach(b => {
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-      ctx.fill();
-    });
+    // 投げた刀
+    sSwords.forEach(sw => drawKatana(ctx, sw));
 
     // 敵
     sEnemies.forEach(e => {
@@ -4629,15 +4714,6 @@
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 2;
       ctx.stroke();
-
-      // HPバー（複数HPの敵のみ）
-      if (e.maxHp > 2) {
-        const bw = e.r * 2;
-        ctx.fillStyle = 'rgba(0,0,0,0.5)';
-        ctx.fillRect(e.x - e.r, e.y - e.r - 7, bw, 4);
-        ctx.fillStyle = '#22c55e';
-        ctx.fillRect(e.x - e.r, e.y - e.r - 7, bw * Math.max(0, e.hp / e.maxHp), 4);
-      }
     });
 
     // 敵弾
@@ -4652,8 +4728,36 @@
       ctx.fill();
     });
 
-    // 自機（画像描画＋無敵時/回避時の点滅）
-    const blinkHide = sPlayer.invFrames > 0 && Math.floor(sPlayer.invFrames / 4) % 2 === 0;
+    // 特大ビーム描画（自機から画面上端を貫く極太純愛ビーム）
+    if (shootUltState === 'beam') {
+      const progress = shootUltTimer / 50; // 1.0 -> 0.0
+      const beamW = Math.max(10, Math.sin(progress * Math.PI) * 210);
+      const bx = sPlayer.x;
+      const by = sPlayer.y - 10;
+
+      // 画面全体のピンクフラッシュ
+      ctx.fillStyle = `rgba(236, 72, 153, ${0.25 * progress})`;
+      ctx.fillRect(0, 0, S_W, S_H);
+
+      // 外側オーラ（濃いピンク〜紫）
+      const grad = ctx.createLinearGradient(bx - beamW / 2, 0, bx + beamW / 2, 0);
+      grad.addColorStop(0, 'rgba(168, 85, 247, 0)');
+      grad.addColorStop(0.2, 'rgba(236, 72, 153, 0.85)');
+      grad.addColorStop(0.5, 'rgba(255, 255, 255, 1)');
+      grad.addColorStop(0.8, 'rgba(236, 72, 153, 0.85)');
+      grad.addColorStop(1, 'rgba(168, 85, 247, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(bx - beamW / 2, 0, beamW, by);
+
+      // 発射口の光球
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+      ctx.beginPath();
+      ctx.arc(bx, by, beamW * 0.36, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 自機（char4.png）
+    const blinkHide = sPlayer.invFrames > 0 && shootUltState === 'none' && Math.floor(sPlayer.invFrames / 4) % 2 === 0;
     if (!blinkHide) {
       if (sPlayer.dashFrames > 0) {
         ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
@@ -4662,24 +4766,22 @@
         ctx.arc(sPlayer.x, sPlayer.y, sPlayer.size * 0.58, 0, Math.PI * 2);
         ctx.stroke();
       }
-      if (charImg) {
-        ctx.drawImage(charImg, sPlayer.x - sPlayer.size / 2, sPlayer.y - sPlayer.size / 2, sPlayer.size, sPlayer.size);
+      if (shootCharImg) {
+        ctx.drawImage(shootCharImg, sPlayer.x - sPlayer.size / 2, sPlayer.y - sPlayer.size / 2, sPlayer.size, sPlayer.size);
       } else {
-        ctx.font = '32px sans-serif';
+        ctx.font = '34px sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(ch.fallbackEmoji, sPlayer.x, sPlayer.y);
+        ctx.fillText(SHOOT_CHAR.fallbackEmoji, sPlayer.x, sPlayer.y);
       }
-      // 当たり判定コア（小さめの白い点）
       ctx.fillStyle = 'rgba(255,255,255,0.85)';
       ctx.beginPath();
       ctx.arc(sPlayer.x, sPlayer.y, 3, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // プニコン（仮想スティック）の描画
-    if (punicon.active && shootRunning) {
-      // 外周リング
+    // プニコン描画（通常プレイ中のみ）
+    if (punicon.active && shootRunning && shootUltState === 'none') {
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
       ctx.fillStyle = 'rgba(148, 163, 184, 0.16)';
       ctx.lineWidth = 2;
@@ -4688,7 +4790,6 @@
       ctx.fill();
       ctx.stroke();
 
-      // 中心からつまみへのガイド線
       ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
       ctx.lineWidth = 6;
       ctx.lineCap = 'round';
@@ -4697,7 +4798,6 @@
       ctx.lineTo(punicon.curX, punicon.curY);
       ctx.stroke();
 
-      // つまみ（ぷにっ）
       ctx.fillStyle = 'rgba(56, 189, 248, 0.72)';
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
       ctx.lineWidth = 2;
@@ -4705,6 +4805,60 @@
       ctx.arc(punicon.curX, punicon.curY, 18, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+    }
+
+    // カットイン演出（一時停止＋char4.pngドアップ＋「失礼だな、純愛だよ」）
+    if (shootUltState === 'cutin') {
+      const elapsed = 85 - shootUltTimer;
+      const scale = Math.min(1, 0.7 + elapsed * 0.03);
+
+      // 暗転＋ピンクの斜め帯
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+      ctx.fillRect(0, 0, S_W, S_H);
+
+      ctx.fillStyle = 'rgba(236, 72, 153, 0.28)';
+      ctx.fillRect(0, S_H / 2 - 125, S_W, 250);
+      ctx.fillStyle = '#f472b6';
+      ctx.fillRect(0, S_H / 2 - 125, S_W, 4);
+      ctx.fillRect(0, S_H / 2 + 121, S_W, 4);
+
+      // 集中線
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+      ctx.lineWidth = 2;
+      for (let k = 0; k < 16; k++) {
+        const ang = (Math.PI * 2 * k) / 16 + elapsed * 0.015;
+        ctx.beginPath();
+        ctx.moveTo(S_W / 2 + Math.cos(ang) * 95, S_H / 2 - 20 + Math.sin(ang) * 95);
+        ctx.lineTo(S_W / 2 + Math.cos(ang) * 260, S_H / 2 - 20 + Math.sin(ang) * 260);
+        ctx.stroke();
+      }
+
+      // キャラ画像ドアップ
+      const imgSize = 185 * scale;
+      if (shootCharImg) {
+        ctx.drawImage(shootCharImg, S_W / 2 - imgSize / 2, S_H / 2 - imgSize / 2 - 24, imgSize, imgSize);
+      } else {
+        ctx.font = `${Math.round(110 * scale)}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(SHOOT_CHAR.fallbackEmoji, S_W / 2, S_H / 2 - 24);
+      }
+
+      // セリフ帯：「失礼だな、純愛だよ」
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+      ctx.fillRect(14, S_H / 2 + 66, S_W - 28, 48);
+      ctx.strokeStyle = '#f472b6';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(14, S_H / 2 + 66, S_W - 28, 48);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 24px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = '#ec4899';
+      ctx.shadowBlur = 12;
+      ctx.fillText('失礼だな、純愛だよ', S_W / 2, S_H / 2 + 91);
+      ctx.shadowBlur = 0;
     }
 
     // スタート前・ゲームオーバー表示
@@ -4720,6 +4874,8 @@
       ctx.font = '13px sans-serif';
       ctx.fillText(shootGameOver ? 'タップでもう一度遊ぶ' : '画面タップでスタート！', S_W / 2, S_H / 2 + 16);
     }
+
+    ctx.restore();
   }
 
   function renderShootRanking() {
