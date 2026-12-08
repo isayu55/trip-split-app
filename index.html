@@ -375,6 +375,7 @@
       background: #f1f5f9; color: #334155; border: 2px solid #cbd5e1;
     }
     .shoot-diff-btn.active { border-color: #0066cc; background: #eef6ff; color: #0066cc; }
+
     /* ゲームタブ全体：スマホでの長押し・連打による文字ハイライト防止 */
     #tabGame, #tabGame * {
       user-select: none;
@@ -399,7 +400,6 @@
       background: linear-gradient(90deg, #ec4899, #f472b6, #ffffff);
       transition: width 0.12s;
     }
-
 </style>
 </head>
 <body>
@@ -4118,7 +4118,7 @@
     }
   }
 
-  // ===== プニコン操作シューティングゲーム（char4.png固定・刀投げ・純愛ビーム） =====
+  // ===== プニコン操作シューティングゲーム（char4.png・刀投げ・50体純愛ビーム・難易度別ボス） =====
   const SHOOT_CHAR = {
     imgSrc: 'images/char4.png',
     fallbackEmoji: '⚔️',
@@ -4127,9 +4127,9 @@
   };
 
   const SHOOT_DIFFS = {
-    easy:   { key: 'easy',   label: 'かんたん',   spawnBase: 52, spawnMin: 26, bulletSpd: 2.3, scoreMult: 1.0 },
-    normal: { key: 'normal', label: 'ふつう',     spawnBase: 38, spawnMin: 17, bulletSpd: 3.1, scoreMult: 1.5 },
-    hard:   { key: 'hard',   label: 'むずかしい', spawnBase: 26, spawnMin: 11, bulletSpd: 3.9, scoreMult: 2.2 }
+    easy:   { key: 'easy',   label: 'かんたん',   spawnBase: 52, spawnMin: 26, bulletSpd: 2.3, bossHp: 30,  scoreMult: 1.0 },
+    normal: { key: 'normal', label: 'ふつう',     spawnBase: 38, spawnMin: 17, bulletSpd: 3.1, bossHp: 60,  scoreMult: 1.5 },
+    hard:   { key: 'hard',   label: 'むずかしい', spawnBase: 26, spawnMin: 11, bulletSpd: 3.9, bossHp: 100, scoreMult: 2.2 }
   };
 
   let shootDiffKey = localStorage.getItem('shoot_diff_key') || 'easy';
@@ -4142,11 +4142,19 @@
   let shootScore = 0;
   let shootFrame = 0;
 
-  // 純愛ゲージ＆必殺技演出状態
-  let shootGauge = 0;            // 0 ~ 100
-  const SHOOT_GAUGE_PER_KILL = 10; // 敵10体撃破で満タン
-  let shootUltState = 'none';    // 'none' | 'cutin' | 'beam'
+  // 純愛ゲージ＆必殺技演出（50体撃破で100%）
+  let shootGauge = 0;
+  const SHOOT_GAUGE_PER_KILL = 2;      // 50体で100%
+  const SHOOT_ULT_BOSS_DMG_RATIO = 0.5; // ビームがボスに与えるダメージ割合（1.0にするとボスも即死）
+  let shootUltState = 'none';          // 'none' | 'cutin' | 'beam'
   let shootUltTimer = 0;
+
+  // ボス管理（雑魚20体撃破ごとにボス出現）
+  const SHOOT_BOSS_KILL_INTERVAL = 20;
+  let shootKillsSinceBoss = 0;
+  let shootBossCount = 0;
+  let shootBossWarnTimer = 0;
+  let sBoss = null;
 
   const S_W = 360, S_H = 460;
   const sPlayer = { x: 180, y: 380, size: 46, hitR: 9, hp: 3, invFrames: 0, dashFrames: 0, dashVx: 0, dashVy: 0, dashCd: 0 };
@@ -4284,6 +4292,10 @@
     shootScore = 0;
     shootGauge = 0;
     shootUltState = 'none';
+    sBoss = null;
+    shootKillsSinceBoss = 0;
+    shootBossCount = 0;
+    shootBossWarnTimer = 0;
     document.getElementById('shootScoreVal').innerText = '0';
     updateShootDiffButtons();
     updateShootBestDisplay();
@@ -4322,6 +4334,10 @@
     shootGauge = 0;
     shootUltState = 'none';
     shootUltTimer = 0;
+    shootKillsSinceBoss = 0;
+    shootBossCount = 0;
+    shootBossWarnTimer = 0;
+    sBoss = null;
     sPlayer.x = S_W / 2;
     sPlayer.y = S_H - 76;
     sPlayer.hp = 3;
@@ -4353,10 +4369,21 @@
     }
   }
 
-  // 必殺技：敵・敵弾を全消し
-  function wipeAllEnemiesWithBeam() {
+  function addShootGauge(amount) {
+    if (shootUltState !== 'none') return;
+    shootGauge = Math.min(100, shootGauge + amount);
+    updateShootGaugeUI();
+    if (shootGauge >= 100) {
+      shootUltState = 'cutin';
+      shootUltTimer = 85;
+    }
+  }
+
+  // 必殺技：雑魚・敵弾全消し＋ボスに大ダメージ
+  function wipeAllEnemiesWithBeam(hitBoss = false) {
     sEnemies.forEach(e => {
       shootScore += e.score;
+      shootKillsSinceBoss++;
       spawnShootParticles(e.x, e.y, '#f472b6', 16);
       spawnShootParticles(e.x, e.y, '#ffffff', 8);
     });
@@ -4365,10 +4392,54 @@
     });
     sEnemies = [];
     sEnemyBullets = [];
+
+    if (hitBoss && sBoss) {
+      const dmg = Math.max(15, Math.ceil(sBoss.maxHp * SHOOT_ULT_BOSS_DMG_RATIO));
+      sBoss.hp -= dmg;
+      sBoss.hitFlash = 14;
+      spawnShootParticles(sBoss.x, sBoss.y, '#f472b6', 28);
+      spawnShootParticles(sBoss.x, sBoss.y, '#ffffff', 16);
+      if (sBoss.hp <= 0) {
+        defeatShootBoss();
+      }
+    }
     document.getElementById('shootScoreVal').innerText = shootScore.toLocaleString();
   }
 
-  // 敵はすべて1撃（HP=1）で消滅、難易度で動きが複雑化
+  // ボス生成（難易度＆周回数でHPと見た目が変化）
+  function spawnShootBoss() {
+    const diff = getShootDiff();
+    const hp = Math.round(diff.bossHp * (1 + shootBossCount * 0.35));
+    const names = { easy: '呪霊・初級ボス', normal: '特級呪霊', hard: '呪いの王' };
+    const colors = { easy: '#f59e0b', normal: '#a855f7', hard: '#dc2626' };
+    sBoss = {
+      name: `${names[diff.key]} Lv.${shootBossCount + 1}`,
+      x: S_W / 2,
+      y: -50,
+      targetY: 96,
+      r: 32,
+      hp,
+      maxHp: hp,
+      age: 0,
+      hitFlash: 0,
+      color: colors[diff.key] || '#dc2626',
+      score: Math.round((800 + shootBossCount * 400) * diff.scoreMult)
+    };
+  }
+
+  function defeatShootBoss() {
+    if (!sBoss) return;
+    shootScore += sBoss.score;
+    document.getElementById('shootScoreVal').innerText = shootScore.toLocaleString();
+    spawnShootParticles(sBoss.x, sBoss.y, sBoss.color, 36);
+    spawnShootParticles(sBoss.x, sBoss.y, '#fef08a', 24);
+    sEnemyBullets = [];
+    sBoss = null;
+    shootBossCount++;
+    shootKillsSinceBoss = 0;
+  }
+
+  // 雑魚敵（すべて1撃で撃破、難易度で動きが複雑化）
   function spawnShootEnemy() {
     const diff = getShootDiff();
     const x = 28 + Math.random() * (S_W - 56);
@@ -4398,8 +4469,158 @@
     });
   }
 
-  function fireEnemyBullet(x, y, vx, vy, color = '#fb7185') {
-    sEnemyBullets.push({ x, y, vx, vy, r: 4.5, color });
+  // 軌道オプション対応の敵弾発射（カーブ弾・途中加速弾など）
+  function fireEnemyBullet(x, y, vx, vy, color = '#fb7185', opts = {}) {
+    sEnemyBullets.push({
+      x, y, vx, vy,
+      r: opts.r || 4.5,
+      color,
+      age: 0,
+      turnRate: opts.turnRate || 0,       // 毎フレームの進行角度変化（ラジアン）
+      turnMaxAge: opts.turnMaxAge || 65,  // 何フレームまで曲がるか
+      accel: opts.accel || 1,             // 速度倍率（>1 で加速）
+      accelDelay: opts.accelDelay || 0,   // 何フレーム後から加速するか
+      maxSpd: opts.maxSpd || 6.5
+    });
+  }
+
+  // 難易度別のボス行動＆弾幕AI
+  function updateShootBoss() {
+    if (!sBoss) return;
+    const diff = getShootDiff();
+    const bSpd = diff.bulletSpd;
+    sBoss.age++;
+    if (sBoss.hitFlash > 0) sBoss.hitFlash--;
+
+    // 登場アニメーション
+    if (sBoss.y < sBoss.targetY && sBoss.age < 55) {
+      sBoss.y += (sBoss.targetY - sBoss.y) * 0.1;
+      return;
+    }
+
+    if (diff.key === 'easy') {
+      // 【かんたん】ゆったり左右移動 ＋ 3-way自機狙い / 緩やか8方向リング
+      sBoss.x = S_W / 2 + Math.sin(sBoss.age * 0.025) * 105;
+      sBoss.y = sBoss.targetY + Math.sin(sBoss.age * 0.05) * 12;
+
+      if (sBoss.age % 75 === 20) {
+        const baseAng = Math.atan2(sPlayer.y - sBoss.y, sPlayer.x - sBoss.x);
+        [-0.28, 0, 0.28].forEach(off => {
+          fireEnemyBullet(sBoss.x, sBoss.y + 18, Math.cos(baseAng + off) * bSpd, Math.sin(baseAng + off) * bSpd, '#fbbf24');
+        });
+      }
+      if (sBoss.age % 120 === 75) {
+        for (let k = 0; k < 8; k++) {
+          const ang = (Math.PI * 2 * k) / 8 + sBoss.age * 0.02;
+          fireEnemyBullet(sBoss.x, sBoss.y, Math.cos(ang) * bSpd * 0.85, Math.sin(ang) * bSpd * 0.85, '#fb7185');
+        }
+      }
+    } else if (diff.key === 'normal') {
+      // 【ふつう】8の字移動 ＋ 回転スパイラル ＋ カーブ弾 ＋ 5-way自機狙い
+      sBoss.x = S_W / 2 + Math.sin(sBoss.age * 0.035) * 115;
+      sBoss.y = sBoss.targetY + Math.sin(sBoss.age * 0.07) * 28;
+      const phase = Math.floor(sBoss.age / 140) % 3;
+
+      if (phase === 0) {
+        // 回転スパイラル弾
+        if (sBoss.age % 10 === 0) {
+          const base = sBoss.age * 0.14;
+          for (let k = 0; k < 3; k++) {
+            const ang = base + (Math.PI * 2 * k) / 3;
+            fireEnemyBullet(sBoss.x, sBoss.y, Math.cos(ang) * bSpd * 0.9, Math.sin(ang) * bSpd * 0.9, '#c084fc');
+          }
+        }
+      } else if (phase === 1) {
+        // 左右に広がって曲がってくるカーブ弾
+        if (sBoss.age % 28 === 0) {
+          const baseAng = Math.atan2(sPlayer.y - sBoss.y, sPlayer.x - sBoss.x);
+          fireEnemyBullet(sBoss.x - 16, sBoss.y, Math.cos(baseAng - 0.7) * bSpd, Math.sin(baseAng - 0.7) * bSpd, '#38bdf8', { turnRate: 0.018, turnMaxAge: 55 });
+          fireEnemyBullet(sBoss.x + 16, sBoss.y, Math.cos(baseAng + 0.7) * bSpd, Math.sin(baseAng + 0.7) * bSpd, '#38bdf8', { turnRate: -0.018, turnMaxAge: 55 });
+        }
+      } else {
+        // 5-way自機狙い
+        if (sBoss.age % 42 === 0) {
+          const baseAng = Math.atan2(sPlayer.y - sBoss.y, sPlayer.x - sBoss.x);
+          [-0.45, -0.22, 0, 0.22, 0.45].forEach(off => {
+            fireEnemyBullet(sBoss.x, sBoss.y + 16, Math.cos(baseAng + off) * bSpd * 1.05, Math.sin(baseAng + off) * bSpd * 1.05, '#f472b6');
+          });
+        }
+      }
+    } else {
+      // 【むずかしい】高速移動＆ワープ ＋ 二重逆回転スパイラル ＋ クロスカーブ弾 ＋ 途中急加速リング
+      const phase = Math.floor(sBoss.age / 130) % 3;
+
+      if (phase === 2 && sBoss.age % 65 === 10) {
+        spawnShootParticles(sBoss.x, sBoss.y, '#ef4444', 14);
+        sBoss.x = 56 + Math.random() * (S_W - 112);
+        sBoss.y = 64 + Math.random() * 86;
+        spawnShootParticles(sBoss.x, sBoss.y, '#ef4444', 14);
+      } else {
+        sBoss.x = S_W / 2 + Math.sin(sBoss.age * 0.05) * 120;
+        sBoss.y = sBoss.targetY + Math.cos(sBoss.age * 0.06) * 32;
+      }
+
+      if (phase === 0) {
+        // 二重逆回転スパイラル弾
+        if (sBoss.age % 9 === 0) {
+          const a1 = sBoss.age * 0.16;
+          const a2 = -sBoss.age * 0.16;
+          for (let k = 0; k < 2; k++) {
+            const ang1 = a1 + Math.PI * k;
+            const ang2 = a2 + Math.PI * k;
+            fireEnemyBullet(sBoss.x, sBoss.y, Math.cos(ang1) * bSpd * 0.85, Math.sin(ang1) * bSpd * 0.85, '#f43f5e');
+            fireEnemyBullet(sBoss.x, sBoss.y, Math.cos(ang2) * bSpd * 0.72, Math.sin(ang2) * bSpd * 0.72, '#38bdf8');
+          }
+        }
+      } else if (phase === 1) {
+        // クロスカーブ弾幕（大きく弧を描いて交差）
+        if (sBoss.age % 22 === 0) {
+          for (let k = 0; k < 6; k++) {
+            const ang = (Math.PI * 2 * k) / 6 + sBoss.age * 0.04;
+            const dir = k % 2 === 0 ? 1 : -1;
+            fireEnemyBullet(sBoss.x, sBoss.y, Math.cos(ang) * bSpd * 0.75, Math.sin(ang) * bSpd * 0.75, dir > 0 ? '#a855f7' : '#22d3ee', {
+              turnRate: dir * 0.024, turnMaxAge: 60
+            });
+          }
+        }
+      } else {
+        // 途中から急加速する全方位リング弾＋予測スナイプ
+        if (sBoss.age % 40 === 18) {
+          for (let k = 0; k < 10; k++) {
+            const ang = (Math.PI * 2 * k) / 10 + sBoss.age * 0.05;
+            fireEnemyBullet(sBoss.x, sBoss.y, Math.cos(ang) * 1.1, Math.sin(ang) * 1.1, '#fde047', {
+              accel: 1.06, accelDelay: 22, maxSpd: bSpd * 1.35
+            });
+          }
+        }
+        if (sBoss.age % 30 === 0) {
+          const predX = sPlayer.x + punicon.dx * SHOOT_CHAR.speed * 12;
+          const predY = sPlayer.y + punicon.dy * SHOOT_CHAR.speed * 12;
+          const ang = Math.atan2(predY - sBoss.y, predX - sBoss.x);
+          fireEnemyBullet(sBoss.x, sBoss.y, Math.cos(ang) * bSpd * 1.2, Math.sin(ang) * bSpd * 1.2, '#ffffff', { r: 5.5 });
+        }
+      }
+    }
+
+    // 刀との当たり判定（ボスは複数回当てて撃破）
+    for (let j = sSwords.length - 1; j >= 0; j--) {
+      const sw = sSwords[j];
+      if (Math.hypot(sBoss.x - sw.x, sBoss.y - sw.y) < sBoss.r + sw.r) {
+        sSwords.splice(j, 1);
+        sBoss.hp--;
+        sBoss.hitFlash = 4;
+        spawnShootParticles(sw.x, sw.y, '#fef08a', 4);
+        if (sBoss.hp <= 0) {
+          defeatShootBoss();
+          return;
+        }
+      }
+    }
+
+    // 自機との衝突判定
+    if (sBoss && sPlayer.invFrames <= 0 && Math.hypot(sBoss.x - sPlayer.x, sBoss.y - sPlayer.y) < sBoss.r + sPlayer.hitR) {
+      damageShootPlayer();
+    }
   }
 
   function updateShootGame() {
@@ -4410,15 +4631,15 @@
         shootUltState = 'beam';
         shootUltTimer = 50;
         sPlayer.invFrames = 80;
-        wipeAllEnemiesWithBeam();
+        wipeAllEnemiesWithBeam(true);
       }
       return;
     }
 
-    // 2. 特大ビーム発射中（パーティクルのみ動かして敵・弾を全消去維持）
+    // 2. 特大ビーム発射中
     if (shootUltState === 'beam') {
       shootUltTimer--;
-      if (sEnemies.length > 0 || sEnemyBullets.length > 0) wipeAllEnemiesWithBeam();
+      if (sEnemies.length > 0 || sEnemyBullets.length > 0) wipeAllEnemiesWithBeam(false);
       for (let i = sParticles.length - 1; i >= 0; i--) {
         const p = sParticles[i];
         p.x += p.vx; p.y += p.vy; p.life--;
@@ -4460,9 +4681,19 @@
       sSwords.push({ x: sPlayer.x, y: sPlayer.y - 18, vx: 0, vy: -9.5, r: 10, angle: 0, rotSpd: 0.38 });
     }
 
-    // 敵の出現
-    const spawnInt = Math.max(diff.spawnMin, Math.floor(diff.spawnBase - shootFrame / 180));
-    if (shootFrame % spawnInt === 0) spawnShootEnemy();
+    // ボス出現判定＆警告タイマー
+    if (!sBoss && shootBossWarnTimer > 0) {
+      shootBossWarnTimer--;
+      if (shootBossWarnTimer === 0) spawnShootBoss();
+    } else if (!sBoss && shootKillsSinceBoss >= SHOOT_BOSS_KILL_INTERVAL) {
+      shootBossWarnTimer = 80; // 約1.3秒のWARNING演出後にボス登場
+    }
+
+    // 雑魚敵の出現（ボス戦中・警告中は止める）
+    if (!sBoss && shootBossWarnTimer === 0) {
+      const spawnInt = Math.max(diff.spawnMin, Math.floor(diff.spawnBase - shootFrame / 180));
+      if (shootFrame % spawnInt === 0) spawnShootEnemy();
+    }
 
     // 刀の移動・回転
     for (let i = sSwords.length - 1; i >= 0; i--) {
@@ -4473,7 +4704,13 @@
       if (sw.y < -25 || sw.x < -25 || sw.x > S_W + 25) sSwords.splice(i, 1);
     }
 
-    // 敵の更新＆当たり判定（1発当たったら即消滅）
+    // ボス更新
+    if (sBoss) {
+      updateShootBoss();
+      if (!shootRunning) return;
+    }
+
+    // 雑魚敵の更新＆当たり判定（1撃で撃破）
     for (let i = sEnemies.length - 1; i >= 0; i--) {
       const e = sEnemies[i];
       e.age++;
@@ -4560,16 +4797,10 @@
           sSwords.splice(j, 1);
           dead = true;
           shootScore += e.score;
+          shootKillsSinceBoss++;
           document.getElementById('shootScoreVal').innerText = shootScore.toLocaleString();
           spawnShootParticles(e.x, e.y, e.color, 12);
-
-          // 純愛ゲージ加算 → 100%でカットイン発動！
-          shootGauge = Math.min(100, shootGauge + SHOOT_GAUGE_PER_KILL);
-          updateShootGaugeUI();
-          if (shootGauge >= 100) {
-            shootUltState = 'cutin';
-            shootUltTimer = 85; // 約1.4秒一時停止＆ドアップ演出
-          }
+          addShootGauge(SHOOT_GAUGE_PER_KILL);
           break;
         }
       }
@@ -4586,11 +4817,28 @@
       }
     }
 
-    // 敵弾の更新
+    // 敵弾の更新（カーブ・途中加速対応）
     for (let i = sEnemyBullets.length - 1; i >= 0; i--) {
       const eb = sEnemyBullets[i];
-      eb.x += eb.vx; eb.y += eb.vy;
-      if (eb.y < -15 || eb.y > S_H + 15 || eb.x < -15 || eb.x > S_W + 15) {
+      eb.age++;
+
+      if (eb.turnRate && eb.age <= eb.turnMaxAge) {
+        const spd = Math.hypot(eb.vx, eb.vy);
+        const ang = Math.atan2(eb.vy, eb.vx) + eb.turnRate;
+        eb.vx = Math.cos(ang) * spd;
+        eb.vy = Math.sin(ang) * spd;
+      }
+      if (eb.accel > 1 && eb.age >= eb.accelDelay) {
+        const spd = Math.hypot(eb.vx, eb.vy);
+        if (spd < eb.maxSpd) {
+          eb.vx *= eb.accel;
+          eb.vy *= eb.accel;
+        }
+      }
+
+      eb.x += eb.vx;
+      eb.y += eb.vy;
+      if (eb.y < -25 || eb.y > S_H + 25 || eb.x < -25 || eb.x > S_W + 25) {
         sEnemyBullets.splice(i, 1);
         continue;
       }
@@ -4633,13 +4881,11 @@
     }
   }
 
-  // 回転する日本刀の描画
   function drawKatana(ctx, sw) {
     ctx.save();
     ctx.translate(sw.x, sw.y);
     ctx.rotate(sw.angle);
 
-    // 刀身（銀色＋先端シャープ）
     ctx.fillStyle = '#e2e8f0';
     ctx.beginPath();
     ctx.moveTo(0, -15);
@@ -4650,15 +4896,12 @@
     ctx.closePath();
     ctx.fill();
 
-    // 刃の白いハイライト
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0.5, -11, 1.5, 14);
 
-    // 鍔（つば：金色）
     ctx.fillStyle = '#facc15';
     ctx.fillRect(-5, 3.5, 10, 2.8);
 
-    // 柄（つか：黒＋赤のアクセント）
     ctx.fillStyle = '#1e293b';
     ctx.fillRect(-2, 6, 4, 8);
     ctx.fillStyle = '#ef4444';
@@ -4676,7 +4919,6 @@
 
     ctx.save();
 
-    // ビーム発射中は画面を小刻みに揺らす
     if (shootUltState === 'beam') {
       const shake = (shootUltTimer / 50) * 6;
       ctx.translate((Math.random() - 0.5) * shake * 2, (Math.random() - 0.5) * shake * 2);
@@ -4705,7 +4947,7 @@
     // 投げた刀
     sSwords.forEach(sw => drawKatana(ctx, sw));
 
-    // 敵
+    // 雑魚敵
     sEnemies.forEach(e => {
       ctx.fillStyle = e.color;
       ctx.beginPath();
@@ -4715,6 +4957,44 @@
       ctx.lineWidth = 2;
       ctx.stroke();
     });
+
+    // ボス描画＋画面上部のボスHPバー
+    if (sBoss) {
+      // オーラリング
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(sBoss.x, sBoss.y, sBoss.r + 6 + Math.sin(sBoss.age * 0.15) * 3, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // ボス本体
+      ctx.fillStyle = sBoss.hitFlash > 0 ? '#ffffff' : sBoss.color;
+      ctx.beginPath();
+      ctx.arc(sBoss.x, sBoss.y, sBoss.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.font = '28px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('😈', sBoss.x, sBoss.y + 1);
+
+      // 画面上部のボスHPバー
+      const barW = S_W - 28;
+      const ratio = Math.max(0, sBoss.hp / sBoss.maxHp);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+      ctx.fillRect(10, 8, S_W - 20, 28);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`😈 ${sBoss.name}  HP ${Math.max(0, sBoss.hp)}/${sBoss.maxHp}`, 16, 17);
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(14, 24, barW, 8);
+      ctx.fillStyle = ratio > 0.35 ? '#ef4444' : '#f97316';
+      ctx.fillRect(14, 24, barW * ratio, 8);
+    }
 
     // 敵弾
     sEnemyBullets.forEach(eb => {
@@ -4728,18 +5008,16 @@
       ctx.fill();
     });
 
-    // 特大ビーム描画（自機から画面上端を貫く極太純愛ビーム）
+    // 特大ビーム描画
     if (shootUltState === 'beam') {
-      const progress = shootUltTimer / 50; // 1.0 -> 0.0
+      const progress = shootUltTimer / 50;
       const beamW = Math.max(10, Math.sin(progress * Math.PI) * 210);
       const bx = sPlayer.x;
       const by = sPlayer.y - 10;
 
-      // 画面全体のピンクフラッシュ
       ctx.fillStyle = `rgba(236, 72, 153, ${0.25 * progress})`;
       ctx.fillRect(0, 0, S_W, S_H);
 
-      // 外側オーラ（濃いピンク〜紫）
       const grad = ctx.createLinearGradient(bx - beamW / 2, 0, bx + beamW / 2, 0);
       grad.addColorStop(0, 'rgba(168, 85, 247, 0)');
       grad.addColorStop(0.2, 'rgba(236, 72, 153, 0.85)');
@@ -4749,7 +5027,6 @@
       ctx.fillStyle = grad;
       ctx.fillRect(bx - beamW / 2, 0, beamW, by);
 
-      // 発射口の光球
       ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
       ctx.beginPath();
       ctx.arc(bx, by, beamW * 0.36, 0, Math.PI * 2);
@@ -4780,7 +5057,21 @@
       ctx.fill();
     }
 
-    // プニコン描画（通常プレイ中のみ）
+    // ボス出現WARNING帯
+    if (shootBossWarnTimer > 0 && shootUltState === 'none') {
+      const alpha = 0.55 + Math.sin(shootBossWarnTimer * 0.35) * 0.35;
+      ctx.fillStyle = `rgba(220, 38, 38, ${alpha})`;
+      ctx.fillRect(0, S_H / 2 - 34, S_W, 68);
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'bold 24px sans-serif';
+      ctx.fillText('⚠️ WARNING !!', S_W / 2, S_H / 2 - 8);
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillText('BOSS APPROACHING', S_W / 2, S_H / 2 + 16);
+    }
+
+    // プニコン描画
     if (punicon.active && shootRunning && shootUltState === 'none') {
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
       ctx.fillStyle = 'rgba(148, 163, 184, 0.16)';
@@ -4812,7 +5103,6 @@
       const elapsed = 85 - shootUltTimer;
       const scale = Math.min(1, 0.7 + elapsed * 0.03);
 
-      // 暗転＋ピンクの斜め帯
       ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
       ctx.fillRect(0, 0, S_W, S_H);
 
@@ -4822,7 +5112,6 @@
       ctx.fillRect(0, S_H / 2 - 125, S_W, 4);
       ctx.fillRect(0, S_H / 2 + 121, S_W, 4);
 
-      // 集中線
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
       ctx.lineWidth = 2;
       for (let k = 0; k < 16; k++) {
@@ -4833,7 +5122,6 @@
         ctx.stroke();
       }
 
-      // キャラ画像ドアップ
       const imgSize = 185 * scale;
       if (shootCharImg) {
         ctx.drawImage(shootCharImg, S_W / 2 - imgSize / 2, S_H / 2 - imgSize / 2 - 24, imgSize, imgSize);
@@ -4844,7 +5132,6 @@
         ctx.fillText(SHOOT_CHAR.fallbackEmoji, S_W / 2, S_H / 2 - 24);
       }
 
-      // セリフ帯：「失礼だな、純愛だよ」
       ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
       ctx.fillRect(14, S_H / 2 + 66, S_W - 28, 48);
       ctx.strokeStyle = '#f472b6';
